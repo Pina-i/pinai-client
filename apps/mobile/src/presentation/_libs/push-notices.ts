@@ -9,7 +9,9 @@ import { warnE2ee } from "./warn-e2ee"
 /** The official app's relay: Expo's push service, which holds the app's FCM key (`identity-provider/specs/push.md`). */
 const RELAY = "https://exp.host/--/api/v2/push/send"
 /** The channel the instance's notices name. */
-const CHANNEL = "sign-ins"
+const SIGN_INS = "sign-ins"
+/** The channel this app's message notices go on (`pushed-messages.ts`). */
+export const MESSAGES_CHANNEL = "messages"
 
 const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string }; pushNotices?: boolean } | undefined
 const projectId = extra?.pushNotices ? extra.eas?.projectId : undefined
@@ -22,23 +24,34 @@ Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }),
 })
 
-let channel: Promise<unknown> | null = null
+let channels: Promise<unknown> | null = null
 
 // Android asks for the permission, and mints a token, only once a channel exists.
-function ensureChannel(): Promise<unknown> {
-    channel ??= Notifications.setNotificationChannelAsync(CHANNEL, {
-        name: "Sign-ins",
-        description: "A device asks to sign in to your account, or to start your history over",
-        importance: Notifications.AndroidImportance.HIGH,
+export function ensureChannels(): Promise<unknown> {
+    channels ??= Promise.all([
+        Notifications.setNotificationChannelAsync(SIGN_INS, {
+            name: "Sign-ins",
+            description: "A device asks to sign in to your account, or to start your history over",
+            importance: Notifications.AndroidImportance.HIGH,
+        }),
+        Notifications.setNotificationChannelAsync(MESSAGES_CHANNEL, {
+            name: "Messages",
+            description: "A new message in a conversation",
+            importance: Notifications.AndroidImportance.HIGH,
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        }),
+    ]).catch((error: unknown) => {
+        channels = null
+        throw error
     })
-    return channel
+    return channels
 }
 
 /** `denied`: Android asks no more, only its settings turn notices on. */
 export type PushPermission = "granted" | "undetermined" | "denied"
 
 export async function readPushPermission(): Promise<PushPermission> {
-    await ensureChannel()
+    await ensureChannels()
     const { status, canAskAgain } = await Notifications.getPermissionsAsync()
     if (status === "granted") return "granted"
     return canAskAgain ? "undetermined" : "denied"
@@ -46,7 +59,7 @@ export async function readPushPermission(): Promise<PushPermission> {
 
 /** Android's prompt, then the registration as it answered. */
 export async function askPushPermission(): Promise<PushPermission> {
-    await ensureChannel()
+    await ensureChannels()
     await Notifications.requestPermissionsAsync()
     syncNow()
     return readPushPermission()
