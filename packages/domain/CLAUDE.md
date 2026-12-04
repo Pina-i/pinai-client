@@ -983,6 +983,25 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   is the best it has.
 - `receiveDeliveryFailureUseCase` — `applyFederationStatus` wherever the message is held.
 
+- **Decrypted once, whichever path**: a message held whole (not `undecrypted`, not `editOnly`) or a reaction applied is
+  never decrypted again — its keys went with the first decrypt. `inConversationTurn` (`conversation-turn.usecase.ts`)
+  runs the receive, the history load's decrypts and an edit's tries one at a time per conversation over the same
+  cache (a `WeakMap` keyed by it), so the socket and a phone's push bringing one message at once decrypt it once.
+  `LiveMessage` (`models/received-message.ts`) — what a `new_dm` and a pushed message say outside the ciphertext;
+  `liveMessageOf(row)` takes a history row through the same receive.
+
+### models/pushed-message.ts + models/message-notice.ts + usecases/dm/receive-pushed-message.usecase.ts
+- A message pushed to a phone (`identity-provider/specs/push.md § 6`): `PUSH_MESSAGE_INFO`, `pushMessageAad`, and
+  `parsePushedMessage` — the opened JSON read strictly (UUID ids, the `new_dm` fields), anything else `null`.
+  `IE2eePort.openPushedMessage` opens the seal (`@pinai/crypto`), `null` without an HPKE key.
+- `receivePushedMessageUseCase` — opened; a `message-ref` read through `IDmPort.readMessage` (one row, the read marker
+  left) with a session only; then `receiveMessageUseCase`. What the notice says comes from what is held: `show: false`
+  for a seal that didn't open, a reaction, the account's own; else the sender, the group's name (the push's, else
+  `groupNameOf`) and `noticePreview` (`null` when not decrypted).
+- `messageNotice` — "Bob" or "Bob · Hikers", the text, "📷 Photo" / "📷 3 photos" / "📎 plan.pdf" / "📎 2 files", "New
+  message" for one not decrypted. `showsMessageNotice` — never in front, nor for a conversation muted on its own or by
+  "mute all" (`notificationsAt`).
+
 ### usecases/dm/load-conversation.usecase.ts
 - `loadConversationUseCase` — opening a conversation: its first history page (`openConversationUseCase`,
   which reads the list again), each row decrypted at most once — a held copy reused (forward secrecy

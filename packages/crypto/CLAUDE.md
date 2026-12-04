@@ -147,6 +147,11 @@ Three collaborators could not come, and the shape of each is the mobile work:
   `aad` above, the sender's root key signing; `openKeyShare` — checks 2 and 3: the signature under
   one of the root keys the exchanges gave, then the seal opening to 24 words. The plaintext bytes
   are zeroed once sealed or read.
+- **`push-message.ts`** — a pushed message's seal (`identity-provider/specs/push.md § 6.5`): base64 of `enc` then the
+  ciphertext, HPKE base mode under the device's HPKE key, `info` `pinai/push-message/v1`, `aad`
+  `PINAI-PUSH-MESSAGE-v1\n<device id>`; opened and handed to the domain's parser, `null` for anything that doesn't open
+  or read. `apps/web/test/fixtures/push-message-seal.json` is the instance's own fixture, copied, never regenerated.
+  `decryptInbound` loads the MLS snapshot first: a phone woken by a push decrypts before anything else ran.
 - **`attestation-chain.adapter.ts`** — what a device checks itself, Ed25519
   strict (`verifyStrict`, a small-order key refused) as the IdP checks root keys.
   `verifyLeafCredential(leaf, jwks)` — § 3.4's checks 1–5 on a leaf or a

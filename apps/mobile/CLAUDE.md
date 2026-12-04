@@ -228,11 +228,21 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   back in front and on a new token, removed when Android's settings withdrew the permission and, best effort, at
   sign-out —, the relay Expo's push service (`https://exp.host/--/api/v2/push/send`). The `sign-ins` channel is made
   first: Android neither asks nor mints a token before a channel exists. In front no notice shows (the Door or the
-  prompt does); opening the app clears those shown; a tap only opens the app, whose runtime reads again. A build
+  prompt does); opening the app clears those shown (not a message's); a tap only opens the app, whose runtime reads again. A build
   without Firebase's file (`GOOGLE_SERVICES_JSON`, `extra.pushNotices`) does none of it. Asked once by
   `organisms/push-offer/` ("Know when a device signs in", "Turn on" then Android's prompt, "Not now"; `pushOffer` in
   `src/ioc`, after the Door and the prompt), then Settings' "Notifications" row (`hooks/use-push-permission.ts`: asks
   while Android may, else opens the app's settings).
+- **Message notices** (`_libs/pushed-messages.ts`, imported by `index.ts` before `expo-router/entry`): a data-only push
+  (`{ kind: "message", sealed }`, Expo's `body` handed over as `dataString`, read by `_libs/pushed-data.ts`) runs an
+  `expo-task-manager` task defined at the bundle's top level — a killed app is woken without its screens, in the JS
+  runtime the activity takes over later. `wakeSession` (`_libs/session.ts`: the resume one promise for every caller, a
+  token run out renewed), the account's core opened (the settings copy's `owner` when the instance is out of reach),
+  the domain's `receivePushedMessageUseCase`, the row saved, then `messageNotice` on the `messages` channel (lock screen
+  public) under `message:<conversation>` — one per conversation —, unless `showsMessageNotice` says no (in front, muted).
+  Registered on Android only. `_libs/message-notices.ts` (in the app runtime): a tap opens the conversation once the
+  device is in (the launch's tap included), opening a conversation dismisses its notice; coming to the front clears
+  only the sign-in notices (`device_waiting`, `start_over`).
 - **The history restore** (`_libs/history-restore.ts`): the domain's `HistoryRestore`, one per account's core, run once
   the conversations' rows can be read (`ready`); its apply the domain's `applyRestoredHistoryUseCase` into the cache, then
   `saved`: a conversation not written fails the run, which stays due for the next start. Applied, it marks itself so; the
