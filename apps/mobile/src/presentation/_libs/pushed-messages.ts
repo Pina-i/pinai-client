@@ -55,9 +55,9 @@ async function receivePushedMessage(sealed: string): Promise<void> {
         },
         { e2ee: getE2eePort(), cache, dm: getDmPort() }
     )
-    if (!notice.show) return
     // Written before the task ends: a killed app's process may go with it.
-    await cache.saved([notice.conversationId]).catch((error: unknown) => warnE2ee("saving a pushed message", error))
+    await cache.flush()
+    if (!notice.show) return
     if (!showsMessageNotice(useAppStore.getState().notifications, notice.conversationId, appVisibility.visible(), Date.now())) return
     const { title, body } = messageNotice(notice)
     await ensureChannels()

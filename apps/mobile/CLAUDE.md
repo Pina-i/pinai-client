@@ -238,7 +238,7 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `expo-task-manager` task defined at the bundle's top level — a killed app is woken without its screens, in the JS
   runtime the activity takes over later. `wakeSession` (`_libs/session.ts`: the resume one promise for every caller, a
   token run out renewed), the account's core opened (the settings copy's `owner` when the instance is out of reach),
-  the domain's `receivePushedMessageUseCase`, the row saved, then `messageNotice` on the `messages` channel (lock screen
+  the domain's `receivePushedMessageUseCase`, the rows written (`flush`), then `messageNotice` on the `messages` channel (lock screen
   public) under `message:<conversation>` — one per conversation —, unless `showsMessageNotice` says no (in front, muted).
   Registered on Android only. `_libs/message-notices.ts` (in the app runtime): a tap opens the conversation once the
   device is in (the launch's tap included), opening a conversation dismisses its notice; coming to the front clears
