@@ -35,6 +35,8 @@ interface Entry<M> {
 }
 
 const COLLECTION = "conversations"
+/** Rows that opened as nothing this app writes, kept as they were: never deleted. */
+const SET_ASIDE = "conversations-set-aside"
 const FORMAT = 1
 const NONCE_BYTES = 12
 
@@ -43,7 +45,8 @@ const decoder = new TextDecoder()
 
 /**
  * The account's conversations, one sealed row each: the only decrypted copy of its history, so a row is never written
- * before it was read, nor written over or deleted when it can't be.
+ * before it was read, nor deleted. One that can't be reached (the key, the disk) waits; one that opens as nothing this
+ * app writes is set aside as it was, and the conversation starts afresh, as the web's cache does.
  */
 export class SealedConversationCache<M extends CachedTimelineMessage> implements IConversationCache<M> {
     private readonly deps: SealedConversationCacheDeps<M>
@@ -226,10 +229,17 @@ export class SealedConversationCache<M extends CachedTimelineMessage> implements
         await this.deps.key.ready()
         const bytes = await this.deps.store.get(COLLECTION, conversationId)
         if (!bytes) return undefined
-        const plain = await this.deps.key.open(unframe(bytes))
-        const timeline = decodeTimeline<M>(decoder.decode(plain))
-        if (!timeline) throw new Error("Not a conversation row this app writes")
-        return timeline
+        let timeline: ConversationTimeline<M> | null = null
+        try {
+            timeline = decodeTimeline<M>(decoder.decode(await this.deps.key.open(unframe(bytes))))
+        } catch {
+            timeline = null
+        }
+        if (timeline) return timeline
+        // Kept before anything is written over it; a failure here leaves the row waiting like any failed read.
+        await this.deps.store.put(SET_ASIDE, `${conversationId}@${Date.now()}`, bytes)
+        this.deps.report(`the saved conversation ${conversationId} didn't open: set aside, started afresh`, new Error("unreadable row"))
+        return undefined
     }
 
     private async writeRow(conversationId: string, timeline: ConversationTimeline<M>): Promise<void> {

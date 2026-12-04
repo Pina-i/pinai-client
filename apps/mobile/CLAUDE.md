@@ -96,9 +96,11 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   only decrypted copy of the history (MLS deletes a message's keys once used), one sealed row per conversation in the
   account's store (collection `conversations`, keyed by its id), JSON with bytes as `{ $bytes }` (attachment keys). Only
   the conversation that changed is written; its changes run one at a time, each over the last, a burst written once or
-  twice. A row is never written before it was read: a read that fails (the store, the key, a row that won't open or
-  decode) writes nothing over it and deletes nothing — its changes kept in memory, shown, applied over it once it reads
-  (its next change, `flush`, the next start; lost if the app ends first) —, warned once. A failed write stays in memory,
+  twice. A row is never written before it was read, and never deleted. A read that fails (the store, the key) writes
+  nothing over it — its changes kept in memory, shown, applied over it once it reads (its next change, `flush`, the next
+  start; lost if the app ends first) —, warned once. A row that opens as nothing this app writes (corrupt, or sealed
+  under another key) is set aside as it was (collection `conversations-set-aside`, keyed by its id and the time) before
+  the conversation starts afresh, as the web's cache does; until it could be set aside, it waits like a failed read. A failed write stays in memory,
   tried again at the next change and at `flush` (the app leaving or coming back to the front). `snapshot` / `subscribe`
   per conversation for the screens, `ready` (the key and the store answer), `saved(ids)` (written, else thrown),
   `close`. `SealedStorage.clear()` empties the same table: a wipe takes the rows with the key.

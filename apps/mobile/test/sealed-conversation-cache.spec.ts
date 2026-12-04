@@ -120,7 +120,7 @@ describe("the phone's conversation cache", () => {
         })
     })
 
-    it("never writes over nor deletes a row it can't open, keeps the changes shown and warns once", async () => {
+    it("sets a row it can't open aside as it was, never deleted, and starts that conversation afresh", async () => {
         const disk = memoryStore()
         const before = open(disk.store, deviceKey(1)).cache
         await before.update(C1, adding(message(1)))
@@ -129,14 +129,30 @@ describe("the phone's conversation cache", () => {
 
         const { cache, reports } = open(disk.store, deviceKey(2))
         await cache.update(C1, adding(message(2)))
-        await cache.update(C1, adding(message(3)))
+        await cache.saved([C1])
+
+        const setAside = [...disk.rows.entries()].filter(([key]) => key.startsWith("conversations-set-aside"))
+        expect(setAside.map(([, bytes]) => bytes)).toEqual([sealedElsewhere])
+        expect(disk.row(C1)).not.toBe(sealedElsewhere)
+        expect(ids(cache.snapshot(C1))).toEqual(["m2"])
+        expect(reports).toHaveLength(1)
+        expect(ids(await open(disk.store, deviceKey(2)).cache.read(C1))).toEqual(["m2"])
+    })
+
+    it("writes nothing over a row it can't open while it can't set it aside", async () => {
+        const disk = memoryStore()
+        const before = open(disk.store, deviceKey(1)).cache
+        await before.update(C1, adding(message(1)))
+        await before.saved([C1])
+        const sealedElsewhere = disk.row(C1)
+
+        const { cache } = open(disk.store, deviceKey(2))
+        disk.failing.put = true
+        await cache.update(C1, adding(message(2)))
         await cache.flush()
 
         expect(disk.row(C1)).toBe(sealedElsewhere)
-        expect(disk.writes).toEqual([C1])
-        expect(ids(cache.snapshot(C1))).toEqual(["m2", "m3"])
-        expect(reports).toHaveLength(1)
-        await expect(cache.saved([C1])).rejects.toThrow("can't be read")
+        expect(ids(cache.snapshot(C1))).toEqual(["m2"])
     })
 
     it("never writes over a row it couldn't read, then applies what waited over it once it reads", async () => {
