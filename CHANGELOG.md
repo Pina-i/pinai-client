@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.3](https://github.com/Pina-i/pinai-client/compare/v0.5.2...v0.5.3) (2026-12-04)
+
+
+### Features
+
+* **mobile:** a pushed message decrypted on the phone and told in a notice of its own ([f80ffb2](https://github.com/Pina-i/pinai-client/commit/f80ffb2865592dd8d61ad3972450068e020aafec))
+* **mobile:** native MLS, storage, onboarding, device approval, push notices, messages, and iOS written ([c0cac7f](https://github.com/Pina-i/pinai-client/commit/c0cac7f6e56a1db6c8d94779ee8530dfc4a398d0))
+* **mobile:** push notices registered while the phone is in ([f87aaf8](https://github.com/Pina-i/pinai-client/commit/f87aaf8102a8171017aee8a91356cf25ddf4ab29))
+* **mobile:** the words kept private on iOS, the navigation bar Android's only, and pnpm ios:mobile ([3a7f7ea](https://github.com/Pina-i/pinai-client/commit/3a7f7ea4ebcc41c136c157e3dcb4dc47de6bc57d))
+
+
+### Bug Fixes
+
+* **crypto:** a snapshot announcing more than it holds is refused, not a panic ([6517924](https://github.com/Pina-i/pinai-client/commit/651792439f3ab4e0e8277263e384485afa013471))
+* **domain:** a DM that found no device of its recipient's says so ([0670c90](https://github.com/Pina-i/pinai-client/commit/0670c90d65fcb1e9fe36e48b7d6d0efb62800787))
+* **domain:** a live edit that doesn't decrypt leaves the message as it is ([980632f](https://github.com/Pina-i/pinai-client/commit/980632f39523018edad9b113324ce67d7bc8f2d2))
+* **domain:** an edited message read from history shows its edit's text, and a held copy takes an edit made while away ([9a2236a](https://github.com/Pina-i/pinai-client/commit/9a2236a04dce4c8172eaac0091e3d669acb94ecf))
+
 ## [0.5.2](https://github.com/Pina-i/pinai-client/compare/v0.5.1...v0.5.2) (2026-11-19)
 
 
