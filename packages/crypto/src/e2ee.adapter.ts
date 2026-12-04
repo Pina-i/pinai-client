@@ -98,6 +98,7 @@ import {
 } from "@pinai/domain/models/history-key"
 import type { RearchiveDue, RearchiveEntry, RearchivePosition } from "@pinai/domain/models/history-rearchive"
 import { newcomerProven, type NewDeviceSeen } from "@pinai/domain/models/new-device"
+import type { PushedMessage } from "@pinai/domain/models/pushed-message"
 import { IdpError, isApprovalRequired, isStaleHistoryKey } from "@pinai/domain/models/idp-error"
 import {
     shareCandidates,
@@ -112,6 +113,7 @@ import type { HpkeKeyPair, IHpkePort } from "@pinai/domain/ports/hpke.port"
 import type { IJwksCachePort } from "@pinai/domain/ports/jwks-cache.port"
 
 import { ApprovalHandshake, newApprovalCode } from "./approval-handshake"
+import { type Argon2id, nobleArgon2id } from "./argon2"
 import {
     attestedUntil,
     checkListedDevices,
@@ -134,6 +136,7 @@ import {
 import { HISTORY_SALT_BYTES, type HistoryArchiveAdapter } from "./history-archive.adapter"
 import type { IdentityAdapter } from "./identity.adapter"
 import { openKeyShare, sealKeyShare } from "./key-share"
+import { openPushedMessage } from "./push-message"
 import type { CommitView, IKeyDirectoryPort } from "@pinai/domain/ports/key-directory.port"
 import type { CommitOutput, ExternalJoinOutput, IMlsEngine, ProcessOutcome } from "@pinai/domain/ports/mls-engine.port"
 import type { DeviceAttestation, E2eeStorage, KeptPassphrase, RestoreDue } from "./sealed-storage"
@@ -223,6 +226,7 @@ export class E2eeAdapter implements IE2eePort {
     // IoC provides these in production; tests can omit.
     private readonly historyArchive: IHistoryArchivePort | null
     private readonly historyCrypto: HistoryArchiveAdapter | null
+    private readonly argon2id: Argon2id
 
     constructor(
         identity: IdentityAdapter,
@@ -233,6 +237,7 @@ export class E2eeAdapter implements IE2eePort {
         jwks: IJwksCachePort,
         historyArchive: IHistoryArchivePort | null = null,
         historyCrypto: HistoryArchiveAdapter | null = null,
+        argon2id: Argon2id = nobleArgon2id,
     ) {
         this.identity = identity
         this.mls = mls
@@ -242,6 +247,7 @@ export class E2eeAdapter implements IE2eePort {
         this.jwks = jwks
         this.historyArchive = historyArchive
         this.historyCrypto = historyCrypto
+        this.argon2id = argon2id
     }
 
     // ─── Device Root Key attestation ─────────────────────────────────
@@ -1380,7 +1386,7 @@ export class E2eeAdapter implements IE2eePort {
      * Concurrency: both the provider/snapshot bootstrap and the
      * identity bind are guarded by cached promises so two concurrent
      * callers (React strict-mode double-fire, simultaneous
-     * onboarding-bootstrap + `useConsumeMlsWelcomes` effects, etc.)
+     * onboarding-bootstrap + the messaging runtime's Welcome read, etc.)
      * never produce two MLS Identity leaves competing for the same
      * provider — the second one used to silently orphan the first
      * and leave its keypair unreachable in storage.
@@ -1698,6 +1704,8 @@ export class E2eeAdapter implements IE2eePort {
         ciphertext: Uint8Array,
         catchUp?: { idpUrl: string; accessToken: string },
     ): Promise<ApplicationMessage | null> {
+        // A phone woken by a push decrypts before anything else read the groups in.
+        await this.ensureInitialized(null)
         try {
             const out = await this.processOnce(conversationId, ciphertext)
             // process_message advances the recv-side ratchet (and
@@ -2118,7 +2126,7 @@ export class E2eeAdapter implements IE2eePort {
         if (!attestation?.hpke) throw new Error("This device has no root key or HPKE key yet")
         const deviceId = await this.storage.getOrCreateDeviceId()
         const own = { rootKey: attestation.drk_public, hpkeKey: attestation.hpke.public_key }
-        return ApprovalHandshake.start({ ...input, deviceId, own })
+        return ApprovalHandshake.start({ ...input, deviceId, own, argon2id: this.argon2id })
     }
 
     async checkHandshakePeer(
@@ -2345,6 +2353,17 @@ export class E2eeAdapter implements IE2eePort {
             return refuse(verdict === "wrong" ? "check-value" : "approval-key")
         }
         return opened
+    }
+
+    async openPushedMessage(sealed: string): Promise<PushedMessage | null> {
+        const attestation = await this.storage.loadDeviceAttestation()
+        if (!attestation?.hpke) return null
+        return openPushedMessage({
+            hpke: this.hpke,
+            sealed,
+            deviceId: await this.storage.getOrCreateDeviceId(),
+            hpkePrivateKey: attestation.hpke.private_key,
+        })
     }
 
     markHistoryRestoreDue(generation: number): Promise<void> {

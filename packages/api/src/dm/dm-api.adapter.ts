@@ -78,6 +78,17 @@ export class DmApiAdapter implements IDmPort {
         return history
     }
 
+    async readMessage(idpUrl: string, accessToken: string, conversationId: string, messageId: string): Promise<DirectMessage> {
+        const url = `${idpUrl.replace(/\/$/, "")}/api/dm/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`
+        try {
+            return await idp.get(url, {
+                headers: { Authorization: `Bearer ${accessToken}` },
+            }).json<DirectMessage>()
+        } catch (error) {
+            throw await idpErrorFrom(error, "Failed to fetch the message")
+        }
+    }
+
     async sendMessage(
         idpUrl: string,
         accessToken: string,

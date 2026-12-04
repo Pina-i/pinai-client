@@ -20,6 +20,11 @@ export interface IDmPort {
         cursor?: DmCursor,
     ): Promise<ConversationHistory>
     /**
+     * GET /api/dm/{conversationId}/messages/{messageId} — one message as history reads it, the read marker left where
+     * it was: a phone reading a push too large to carry it, its app closed.
+     */
+    readMessage(idpUrl: string, accessToken: string, conversationId: string, messageId: string): Promise<DirectMessage>
+    /**
      * POST /api/dm — send a message. After Phase 3 the body carries an
      * MLS ciphertext (base64) instead of plaintext. Reactions live in
      * the encrypted application-message stream and don't have their own

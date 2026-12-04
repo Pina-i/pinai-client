@@ -909,6 +909,16 @@ describe("MLS E2EE — a device signs a group with the key its leaf carries", ()
         expect(await read(alice, "alice-token", await reloaded.e2ee.encryptOutbound(conversationId, text("hi"))))
             .toBe("hi")
     })
+
+    it("reads a message first thing after a reload, as a phone woken by a push does", async () => {
+        const { directory, alice, bob } = await pair()
+        await alice.e2ee.addContactToGroup(issuer, "alice-token", conversationId, bobActor)
+        await bob.e2ee.consumePendingWelcomes(issuer, "bob-token", bobActor)
+
+        const woken = await reload(directory, bob)
+
+        expect(await read(woken, "bob-token", await alice.e2ee.encryptOutbound(conversationId, text("kia ora")))).toBe("kia ora")
+    })
 })
 
 describe("MLS E2EE — a device keeps its KeyPackage stash topped up", () => {
