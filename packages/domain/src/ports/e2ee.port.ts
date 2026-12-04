@@ -16,6 +16,7 @@ import type { DerivedHistoryKey, HistoryKey, HistoryKeyStanding, PendingHistoryK
 import type { RearchiveDue, RearchiveEntry, RearchivePosition } from "../models/history-rearchive"
 import type { KeyShare, KeyShareRefusal, OutgoingKeyShare } from "../models/key-share"
 import type { NewDeviceSeen } from "../models/new-device"
+import type { PushedMessage } from "../models/pushed-message"
 import type { ArchiveEntry } from "./history-archive.port"
 
 /**
@@ -579,6 +580,12 @@ export interface IE2eePort {
         share: KeyShare,
         key: HistoryKey,
     ): Promise<{ ok: true; words: string[] } | { ok: false; reason: KeyShareRefusal | "unsettled" }>
+
+    /**
+     * A pushed message (`identity-provider/specs/push.md § 6.5`) opened under this device's HPKE key and read;
+     * `null` when it doesn't open or parse, or the device holds no HPKE key yet.
+     */
+    openPushedMessage(sealed: string): Promise<PushedMessage | null>
 
     /** The archive is to be restored under `generation`: kept through reloads until a restore is confirmed. */
     markHistoryRestoreDue(generation: number): Promise<void>

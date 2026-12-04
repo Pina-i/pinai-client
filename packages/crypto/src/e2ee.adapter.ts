@@ -98,6 +98,7 @@ import {
 } from "@pinai/domain/models/history-key"
 import type { RearchiveDue, RearchiveEntry, RearchivePosition } from "@pinai/domain/models/history-rearchive"
 import { newcomerProven, type NewDeviceSeen } from "@pinai/domain/models/new-device"
+import type { PushedMessage } from "@pinai/domain/models/pushed-message"
 import { IdpError, isApprovalRequired, isStaleHistoryKey } from "@pinai/domain/models/idp-error"
 import {
     shareCandidates,
@@ -135,6 +136,7 @@ import {
 import { HISTORY_SALT_BYTES, type HistoryArchiveAdapter } from "./history-archive.adapter"
 import type { IdentityAdapter } from "./identity.adapter"
 import { openKeyShare, sealKeyShare } from "./key-share"
+import { openPushedMessage } from "./push-message"
 import type { CommitView, IKeyDirectoryPort } from "@pinai/domain/ports/key-directory.port"
 import type { CommitOutput, ExternalJoinOutput, IMlsEngine, ProcessOutcome } from "@pinai/domain/ports/mls-engine.port"
 import type { DeviceAttestation, E2eeStorage, KeptPassphrase, RestoreDue } from "./sealed-storage"
@@ -2349,6 +2351,17 @@ export class E2eeAdapter implements IE2eePort {
             return refuse(verdict === "wrong" ? "check-value" : "approval-key")
         }
         return opened
+    }
+
+    async openPushedMessage(sealed: string): Promise<PushedMessage | null> {
+        const attestation = await this.storage.loadDeviceAttestation()
+        if (!attestation?.hpke) return null
+        return openPushedMessage({
+            hpke: this.hpke,
+            sealed,
+            deviceId: await this.storage.getOrCreateDeviceId(),
+            hpkePrivateKey: attestation.hpke.private_key,
+        })
     }
 
     markHistoryRestoreDue(generation: number): Promise<void> {
