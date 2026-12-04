@@ -1704,6 +1704,8 @@ export class E2eeAdapter implements IE2eePort {
         ciphertext: Uint8Array,
         catchUp?: { idpUrl: string; accessToken: string },
     ): Promise<ApplicationMessage | null> {
+        // A phone woken by a push decrypts before anything else read the groups in.
+        await this.ensureInitialized(null)
         try {
             const out = await this.processOnce(conversationId, ciphertext)
             // process_message advances the recv-side ratchet (and
