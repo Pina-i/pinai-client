@@ -89,7 +89,7 @@ USB phone alike, so the instance keeps the address it was set up with. From the 
 for every phone and emulator connected — again after one restarts or is plugged back:
 
 ```sh
-pnpm reverse:mobile        # Metro (8095) and Alice's instance (8088)
+pnpm reverse:mobile        # Metro (8095), Alice's instance (8088) and Bob's (8081)
 pnpm reverse:mobile 8090   # Metro and an instance on another port
 ```
 
