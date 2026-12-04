@@ -252,8 +252,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `sending` faded, `failed` / undelivered with "Not delivered", `UNDELIVERED_DM_HINT` for a DM and Retry (`canResend`),
   "Sent again" once resent. As it opens and when the socket comes back (the app back in front): the domain's
   `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared) and
-  `settleStale`. The composer (text and Send, `MessageSends`) sits above the keyboard by Unistyles' `rt.insets.ime`
-  (edge-to-edge: the window doesn't resize); a group the user was removed from has the line instead. No typing,
+  `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
+  measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead. No typing,
   replying, reacting, editing or attaching yet.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of

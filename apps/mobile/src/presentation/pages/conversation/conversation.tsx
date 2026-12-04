@@ -2,6 +2,7 @@ import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cac
 import { BellOff, ChevronLeft, UserMinus } from "lucide-react-native"
 import { useRef } from "react"
 import { FlatList, Pressable, Text, View } from "react-native"
+import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { Button } from "@/presentation/atoms/button/button"
@@ -15,7 +16,11 @@ import type { TimelineRow } from "./timeline-rows"
 export function ConversationPage({ conversationId }: { conversationId: string }) {
     const listRef = useRef<FlatList<TimelineRow<CachedTimelineMessage>>>(null)
     const vm = useConversationViewModel(conversationId, listRef)
-    const { theme } = useUnistyles()
+    const { theme, rt } = useUnistyles()
+    // Edge to edge, Android resizes nothing for the keyboard: the composer is lifted by its height as it moves.
+    const keyboard = useAnimatedKeyboard()
+    const systemBar = rt.insets.bottom
+    const lifted = useAnimatedStyle(() => ({ paddingBottom: Math.max(systemBar, keyboard.height.value) + 8 }))
 
     return (
         <View style={styles.screen}>
@@ -116,7 +121,7 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                 </View>
             )}
 
-            <View style={styles.foot}>
+            <Animated.View style={[styles.foot, lifted]}>
                 {vm.loadFailed && vm.rows.length > 0 && (
                     <View style={styles.staleLine}>
                         <Text style={styles.quietSmall}>Couldn't load the newest messages.</Text>
@@ -150,7 +155,7 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                         />
                     )
                 )}
-            </View>
+            </Animated.View>
         </View>
     )
 }
@@ -226,8 +231,6 @@ const styles = StyleSheet.create((theme, rt) => ({
         gap: 8,
         paddingTop: 6,
         paddingHorizontal: 12,
-        // The keyboard's height, or the system bar's: the field stays above whichever is there.
-        paddingBottom: Math.max(rt.insets.bottom, rt.insets.ime) + 8,
     },
     staleLine: {
         flexDirection: "row",
