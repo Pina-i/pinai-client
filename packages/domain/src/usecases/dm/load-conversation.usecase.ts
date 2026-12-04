@@ -1,12 +1,13 @@
 import type { UserProfile } from "../../models/auth"
 import { base64Bytes } from "../../models/bytes"
-import { applyFederationStatus, mergeMessageHistory, type DirectMessage } from "../../models/dm"
+import { applyFederationStatus, mergeMessageHistory, type ConversationHistory, type DirectMessage } from "../../models/dm"
 import type { EditBody, ReactionBody, TextBody } from "../../models/e2ee"
 import { archivedEdit, archivedReaction, archivedText } from "../../models/history-archive"
 import { foldReaction, type ReactionApplication } from "../../models/reaction"
 import { editOf, editedSince, historyWire, receivedMessage } from "../../models/received-message"
 import type { CachedTimelineMessage, IConversationCache } from "../../ports/conversation-cache.port"
 import type { IE2eePort } from "../../ports/e2ee.port"
+import { inConversationTurn } from "./conversation-turn.usecase"
 import type { MarkReadDeps, ReadSession } from "./mark-conversation-read.usecase"
 import { openConversationUseCase } from "./open-conversation.usecase"
 import { decrypted } from "./receive-message.usecase"
@@ -39,6 +40,17 @@ export async function loadConversationUseCase<M extends CachedTimelineMessage>(
     deps: LoadConversationDeps<M>,
 ): Promise<void> {
     const history = await openConversationUseCase(session, conversationId, deps)
+    // In the conversation's turn: a message the socket or a push decrypts meanwhile is found held, never decrypted twice.
+    await inConversationTurn(deps.cache, conversationId, () => intoCache(history, conversationId, me, session, deps))
+}
+
+async function intoCache<M extends CachedTimelineMessage>(
+    history: ConversationHistory,
+    conversationId: string,
+    me: HistoryReader,
+    session: ReadSession,
+    deps: LoadConversationDeps<M>,
+): Promise<void> {
     const rows = [...history.messages].reverse()
     const held = await deps.cache.read(conversationId)
     const heldById = new Map(held.messages.map((m) => [m.id, m]))

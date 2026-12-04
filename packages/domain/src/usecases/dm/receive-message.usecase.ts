@@ -4,10 +4,11 @@ import type { ApplicationMessage, ReactionBody, TextBody } from "../../models/e2
 import { archivedEdit, archivedReaction, archivedText } from "../../models/history-archive"
 import { isHeldHere } from "../../models/own-messages"
 import { foldReaction } from "../../models/reaction"
-import { editOf, pushWire, receivedMessage, type WireMessage } from "../../models/received-message"
-import type { DmDeliveryFailedPayload, DmEventPayload, MessageEditedPayload } from "../../models/ws"
+import { editOf, pushWire, receivedMessage, type LiveMessage, type WireMessage } from "../../models/received-message"
+import type { DmDeliveryFailedPayload, MessageEditedPayload } from "../../models/ws"
 import type { CachedTimelineMessage, ConversationTimeline, IConversationCache } from "../../ports/conversation-cache.port"
 import type { IE2eePort } from "../../ports/e2ee.port"
+import { inConversationTurn } from "./conversation-turn.usecase"
 
 export interface ReceiveContext {
     /** The user's: their account's own messages are told apart by it. */
@@ -31,9 +32,20 @@ export type DmArrival =
     | { kind: "echo" }
     | { kind: "nothing" }
 
-/** A `new_dm` push: decrypted once, stored, archived. */
-export async function receiveMessageUseCase<M extends CachedTimelineMessage>(
-    push: DmEventPayload,
+/**
+ * A `new_dm` push: decrypted once, stored, archived — in the conversation's turn, so a message the socket and a
+ * phone's push both bring is decrypted by the first only.
+ */
+export function receiveMessageUseCase<M extends CachedTimelineMessage>(
+    push: LiveMessage,
+    context: ReceiveContext,
+    deps: ReceiveDeps<M>,
+): Promise<DmArrival> {
+    return inConversationTurn(deps.cache, push.conversation_id, () => receive(push, context, deps))
+}
+
+async function receive<M extends CachedTimelineMessage>(
+    push: LiveMessage,
     context: ReceiveContext,
     deps: ReceiveDeps<M>,
 ): Promise<DmArrival> {
@@ -48,6 +60,11 @@ export async function receiveMessageUseCase<M extends CachedTimelineMessage>(
         if (push.client_id) await confirmSent(push, push.client_id, wire, held, at, deps)
         else await deps.cache.update(conversationId, (t) => withMessage(t, push.message_id, (m) => settleByEcho(m, at)))
         return { kind: "echo" }
+    }
+    // Held already, by the socket, a push or history: its keys went with the first decrypt.
+    if (!wire.mine && held.appliedReactionIds[push.message_id]) return { kind: "reaction" }
+    if (!wire.mine && held.messages.some((m) => m.id === push.message_id && !m.undecrypted && !m.editOnly)) {
+        return { kind: "message", senderAddress: wire.senderAddress, mine: false }
     }
 
     const app = await decrypted(deps.e2ee, conversationId, base64Bytes(push.mls_ciphertext), context.catchUp)
@@ -90,7 +107,7 @@ export async function receiveMessageUseCase<M extends CachedTimelineMessage>(
 
 // The echo can beat the send's answer: its optimistic copy, whose text only this device holds, becomes the sent one.
 async function confirmSent<M extends CachedTimelineMessage>(
-    push: DmEventPayload,
+    push: LiveMessage,
     clientId: string,
     wire: WireMessage,
     held: ConversationTimeline<M>,
@@ -141,7 +158,8 @@ export async function receiveEditUseCase<M extends CachedTimelineMessage>(
     const ciphertext = base64Bytes(edit.new_mls_ciphertext)
     let text: string | null = null
     for (const conversationId of await deps.cache.conversationIds()) {
-        text = editOf(await decrypted(deps.e2ee, conversationId, ciphertext, context.catchUp), edit.message_id)
+        const app = await inConversationTurn(deps.cache, conversationId, () => decrypted(deps.e2ee, conversationId, ciphertext, context.catchUp))
+        text = editOf(app, edit.message_id)
         if (text === null) continue
         const target = (await deps.cache.read(conversationId)).messages.find((m) => m.id === edit.message_id)
         if (ciphertext && target?.authorAddress) {

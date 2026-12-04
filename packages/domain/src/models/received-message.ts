@@ -70,7 +70,24 @@ export function historyWire(
     }
 }
 
-export function pushWire(push: DmEventPayload, myAddress: string | undefined): WireMessage {
+/** A `new_dm` push, or a message pushed to a phone: what it says outside its ciphertext. */
+export type LiveMessage = Omit<DmEventPayload, "kind">
+
+/** A history row taken through the live receive: a phone reading the message its push was too large to carry. */
+export function liveMessageOf(row: DirectMessage): LiveMessage {
+    return {
+        message_id: row.id,
+        conversation_id: row.conversation_id,
+        sender_address: row.sender_actor_uri,
+        sender_display_name: row.sender_display_name,
+        mls_ciphertext: row.mls_ciphertext,
+        created_at: row.created_at,
+        reply_to_id: row.reply_to_id,
+        attachments: row.attachments,
+    }
+}
+
+export function pushWire(push: LiveMessage, myAddress: string | undefined): WireMessage {
     const senderAddress = actorUriToAddress(push.sender_address)
     return {
         id: push.message_id,
