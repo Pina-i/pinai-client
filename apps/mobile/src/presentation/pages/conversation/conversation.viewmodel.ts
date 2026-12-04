@@ -9,6 +9,7 @@ import { type RefObject, useCallback, useEffect, useMemo, useState } from "react
 import type { FlatList } from "react-native"
 import { getConversationCache, getDmPort, getE2eePort } from "@/ioc"
 import { clearUnread, refreshConversationList, useConversationList } from "@/presentation/_libs/conversation-list"
+import { dismissConversationNotice } from "@/presentation/_libs/message-notices"
 import { messageSends, sendContext } from "@/presentation/_libs/message-sends"
 import { showConversation } from "@/presentation/_libs/open-conversation"
 import { onSocketConnected } from "@/presentation/_libs/socket"
@@ -57,7 +58,10 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         [conversationId]
     )
 
-    useEffect(() => showConversation(conversationId), [conversationId])
+    useEffect(() => {
+        dismissConversationNotice(conversationId)
+        return showConversation(conversationId)
+    }, [conversationId])
     useEffect(() => {
         void load()
         // The socket closes in the background: back in front, what came meanwhile is read, and marked read.

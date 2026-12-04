@@ -12,6 +12,8 @@ const RELAY = "https://exp.host/--/api/v2/push/send"
 const SIGN_INS = "sign-ins"
 /** The channel this app's message notices go on (`pushed-messages.ts`). */
 export const MESSAGES_CHANNEL = "messages"
+/** What the instance's own notices are about (`identity-provider/specs/push.md § 4`). */
+const SIGN_IN_KINDS = new Set(["device_waiting", "start_over"])
 
 const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string }; pushNotices?: boolean } | undefined
 const projectId = extra?.pushNotices ? extra.eas?.projectId : undefined
@@ -88,13 +90,23 @@ function syncNow(): void {
     syncPush().catch((error: unknown) => warnE2ee("keeping push notices registered", error))
 }
 
+// A message's notice stays until its conversation is opened.
+async function clearSignInNotices(): Promise<void> {
+    const shown = await Notifications.getPresentedNotificationsAsync()
+    await Promise.all(
+        shown
+            .filter((notice) => SIGN_IN_KINDS.has(notice.request.identifier) || SIGN_IN_KINDS.has(String(notice.request.content.data?.kind)))
+            .map((notice) => Notifications.dismissNotificationAsync(notice.request.identifier))
+    )
+}
+
 /**
  * While this device is in: its registration set as the permission stands — again whenever the app comes back to
  * the front, where Android's settings may have changed it, and when the relay hands out another token — and the
- * notices shown cleared once the app is opened, what they told being on screen.
+ * sign-in notices shown cleared once the app is opened, what they told being on screen.
  */
 export function keepPushRegistered(): () => void {
-    const clear = () => void Notifications.dismissAllNotificationsAsync().catch(() => undefined)
+    const clear = () => void clearSignInNotices().catch(() => undefined)
     syncNow()
     clear()
     const stopVisibility = appVisibility.onChange(() => {
