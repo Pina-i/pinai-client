@@ -1,4 +1,4 @@
-import { awaitsResend, canResend, UNDELIVERED_DM_HINT } from "@pinai/domain/models/dm"
+import { awaitsResend, canResend, undeliveredHint } from "@pinai/domain/models/dm"
 import { isImageAttachment } from "@pinai/domain/models/image-preview"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
 import { CircleAlert, File, Reply, RotateCcw } from "lucide-react-native"
@@ -143,7 +143,7 @@ export const MessageRow = memo(function MessageRow({ message, first, own, avatar
                                 />
                                 <Text style={styles.notDeliveredText}>Not delivered</Text>
                             </View>
-                            {!isGroup && <Text style={styles.hint}>{UNDELIVERED_DM_HINT}</Text>}
+                            {!isGroup && <Text style={styles.hint}>{undeliveredHint(message)}</Text>}
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={

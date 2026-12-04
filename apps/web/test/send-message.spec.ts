@@ -5,8 +5,9 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { UNDECRYPTABLE_TEXT, type DirectMessage } from "@pinai/domain/models/dm"
+import { UNDECRYPTABLE_TEXT, UNDELIVERED_DM_HINT, undeliveredHint, type DirectMessage } from "@pinai/domain/models/dm"
 import type { ActorUri, AttachmentBlobKey } from "@pinai/domain/models/e2ee"
+import { KeyPackageUnavailable } from "@pinai/domain/models/group"
 import { archivedText } from "@pinai/domain/models/history-archive"
 import type { CachedTimelineMessage, ConversationTimeline, IConversationCache } from "@pinai/domain/ports/conversation-cache.port"
 import type { IDmPort } from "@pinai/domain/ports/dm.port"
@@ -250,6 +251,24 @@ describe("MessageSends.send", () => {
 })
 
 describe("MessageSends.retry", () => {
+    it("says a DM failed for want of a device of the recipient's, and forgets it at the retry", async () => {
+        let refuse = true
+        const { sends, context, messages } = harness([], async () => {
+            if (refuse) throw new KeyPackageUnavailable(BOB, new Error("no KeyPackage left"))
+            return "in"
+        })
+        await sends.send(intent(), context)
+        const failed = messages()[0]
+        refuse = false
+
+        await sends.retry(DM, "local-1", context)
+
+        expect(failed).toMatchObject({ status: "failed", failure: "no-device" })
+        expect(undeliveredHint(failed)).toBe("They haven't signed in on a device that can receive it yet. Try again once they have.")
+        expect(messages()[0].failure).toBeUndefined()
+        expect(undeliveredHint(messages()[0])).toBe(UNDELIVERED_DM_HINT)
+    })
+
     it("sends a failed message again in place, from the intent it was sent with", async () => {
         const { sends, context, deps, messages } = harness()
         deps.dm.sendMessage.mockRejectedValueOnce(new Error("offline"))

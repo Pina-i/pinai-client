@@ -10,7 +10,7 @@ import { MessageStatus } from "@/presentation/molecules/MessageStatus/MessageSta
 import { SingleImageAttachment } from "@/presentation/molecules/SingleImageAttachment/SingleImageAttachment"
 import { MessageThreadContext, ReactionPickerContext } from "@/presentation/organisms/MessageList/MessageList.context"
 import { cn } from "@/presentation/_libs/utils"
-import { UNDELIVERED_DM_HINT, type Attachment } from "@pinai/domain/models/dm"
+import { undeliveredHint, type Attachment } from "@pinai/domain/models/dm"
 import { isImageAttachment } from "@pinai/domain/models/image-preview"
 import type { Message } from "@/lib/types"
 import { useAppStore } from "@/store/store"
@@ -264,7 +264,7 @@ export function MessageItem({
                             }
                         }
                         onJumpToOriginal={resentFrom ? () => jumpToMessage(resentFrom) : undefined}
-                        undeliveredHint={isGroup ? undefined : UNDELIVERED_DM_HINT}
+                        undeliveredHint={isGroup ? undefined : undeliveredHint(message)}
                     />
                 )}
             </div>

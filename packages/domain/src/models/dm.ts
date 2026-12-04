@@ -212,6 +212,8 @@ export interface SendState {
     resent?: boolean
     /** On the new message: the id of the undelivered one it was sent again from. */
     resentFrom?: string
+    /** Why it failed, when that says more than the usual guess: no device of the recipient's could be reached. */
+    failure?: "no-device"
 }
 
 /**
@@ -292,6 +294,13 @@ export function applyFederationStatus<T extends SendState>(
  * block from a contact setting or from a server that didn't answer.
  */
 export const UNDELIVERED_DM_HINT = "They may only accept messages from friends, or their server may be unreachable."
+
+/** The line under an undelivered DM: what its failure tells, else the usual guess. */
+export function undeliveredHint(message: Pick<SendState, "failure">): string {
+    return message.failure === "no-device"
+        ? "They haven't signed in on a device that can receive it yet. Try again once they have."
+        : UNDELIVERED_DM_HINT
+}
 
 /** Whether an own message is still waiting to be sent again. */
 export function awaitsResend(message: SendState): boolean {

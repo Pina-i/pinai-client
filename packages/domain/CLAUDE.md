@@ -730,6 +730,9 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   it, retried in place. `undelivered`: the IdP stored it but couldn't reach the
   recipient's IdP; the row stays as the record of that attempt and the retry
   goes out as a new message (`resent` then hides the retry).
+- `SendState.failure` — `no-device` when a DM's first send found no device of the recipient's to reach
+  (`KeyPackageUnavailable`: none published, or none that verifies); `undeliveredHint` says so instead of the usual
+  guess, and a retry forgets it.
 - `applyFederationStatus(message, federationStatus, at)` — the IdP's delivery
   outcome (`dm_delivery_failed` live, `federation_status` from history)
   overrides the client's status: the IdP never retries, so it is final.

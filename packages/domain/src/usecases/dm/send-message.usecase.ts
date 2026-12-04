@@ -1,6 +1,7 @@
 import { bytesBase64 } from "../../models/bytes"
 import { addToTimeline, canResend, reconcileSent, settleStaleSend, type DirectMessage } from "../../models/dm"
 import type { ActorUri, AttachmentBlobKey, ConversationId, TextBody } from "../../models/e2ee"
+import { KeyPackageUnavailable } from "../../models/group"
 import { archivedText } from "../../models/history-archive"
 import type { CachedTimelineMessage, IConversationCache } from "../../ports/conversation-cache.port"
 import type { IDmPort } from "../../ports/dm.port"
@@ -100,7 +101,7 @@ export class MessageSends<M extends CachedTimelineMessage> {
         this.intents.set(messageId, intent)
         const at = new Date().toISOString()
         await this.deps.cache.update(route.conversationId, (t) =>
-            withMessage(t, messageId, (m) => ({ ...m, status: "sending", statusAt: at })),
+            withMessage(t, messageId, (m) => ({ ...m, status: "sending", statusAt: at, failure: undefined })),
         )
         await this.deliver(messageId, intent, context)
         return "retried"
@@ -206,7 +207,12 @@ export class MessageSends<M extends CachedTimelineMessage> {
         this.deps.report?.(stage, error)
         const at = new Date().toISOString()
         await this.deps.cache.update(conversationId, (t) =>
-            withMessage(t, id, (m) => ({ ...m, status: "failed", statusAt: at })),
+            withMessage(t, id, (m) => ({
+                ...m,
+                status: "failed",
+                statusAt: at,
+                ...(error instanceof KeyPackageUnavailable && { failure: "no-device" as const }),
+            })),
         )
     }
 }
