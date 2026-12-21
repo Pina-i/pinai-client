@@ -1,5 +1,5 @@
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
-import { BellOff, ChevronLeft, Reply, UserMinus } from "lucide-react-native"
+import { BellOff, ChevronLeft, Pencil, Reply, UserMinus } from "lucide-react-native"
 import { useRef } from "react"
 import { FlatList, Pressable, Text, View } from "react-native"
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
@@ -155,21 +155,43 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                 ) : (
                     vm.canWrite && (
                         <>
-                            {vm.reply && (
-                                <ComposerContextBar
-                                    icon={Reply}
-                                    eyebrow={`Replying to ${vm.reply.author}`}
-                                    excerpt={vm.reply.excerpt}
-                                    cancelLabel="Cancel reply"
-                                    onCancel={vm.cancelReply}
-                                />
+                            {vm.editing ? (
+                                <>
+                                    <ComposerContextBar
+                                        icon={Pencil}
+                                        eyebrow="Editing"
+                                        excerpt={vm.editing.excerpt}
+                                        cancelLabel="Cancel edit"
+                                        onCancel={vm.cancelEdit}
+                                    />
+                                    {vm.editing.failed && (
+                                        <Text
+                                            accessibilityRole="alert"
+                                            accessibilityLiveRegion="polite"
+                                            style={styles.editFailed}
+                                        >
+                                            Couldn't save your edit — try again.
+                                        </Text>
+                                    )}
+                                </>
+                            ) : (
+                                vm.reply && (
+                                    <ComposerContextBar
+                                        icon={Reply}
+                                        eyebrow={`Replying to ${vm.reply.author}`}
+                                        excerpt={vm.reply.excerpt}
+                                        cancelLabel="Cancel reply"
+                                        onCancel={vm.cancelReply}
+                                    />
+                                )
                             )}
                             <Composer
                                 name={vm.name}
                                 draft={vm.draft}
                                 onDraft={vm.setDraft}
-                                onSend={vm.send}
+                                onSend={vm.editing ? vm.saveEdit : vm.send}
                                 inputRef={vm.inputRef}
+                                editing={vm.editing !== null}
                             />
                         </>
                     )
@@ -186,6 +208,7 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                         reactions={vm.actions.reactions}
                         onReact={vm.reactFromActions}
                         onReply={vm.actions.reply ? vm.replyFromActions : undefined}
+                        onEdit={vm.actions.edit ? vm.editFromActions : undefined}
                         onCopy={vm.actions.copy ? vm.copyFromActions : undefined}
                     />
                 )}
@@ -299,6 +322,12 @@ const styles = StyleSheet.create((theme, rt) => ({
         borderWidth: 1,
         borderColor: theme.colors.borderStrong,
         backgroundColor: theme.colors.surface2,
+    },
+    editFailed: {
+        paddingHorizontal: 14,
+        fontFamily: "DM Sans",
+        fontSize: 12,
+        color: theme.colors.dndInk,
     },
     closedText: {
         flexShrink: 1,

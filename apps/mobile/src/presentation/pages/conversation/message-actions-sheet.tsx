@@ -1,4 +1,4 @@
-import { Copy, type LucideIcon, Reply } from "lucide-react-native"
+import { Copy, type LucideIcon, Pencil, Reply } from "lucide-react-native"
 import { Pressable, Text, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Group, GroupRow } from "@/presentation/molecules/group/group"
@@ -9,11 +9,12 @@ interface MessageActionsSheetProps {
     reactions: QuickReaction[] | null
     onReact: (emoji: string) => void
     onReply?: () => void
+    onEdit?: () => void
     onCopy?: () => void
 }
 
 /** What a long press on a message offers: the quick reactions on top, then what to do with it. Its parent `Sheet` holds it. */
-export function MessageActionsSheet({ reactions, onReact, onReply, onCopy }: MessageActionsSheetProps) {
+export function MessageActionsSheet({ reactions, onReact, onReply, onEdit, onCopy }: MessageActionsSheetProps) {
     return (
         <View style={styles.content}>
             {reactions && (
@@ -38,6 +39,13 @@ export function MessageActionsSheet({ reactions, onReact, onReply, onCopy }: Mes
                         icon={Reply}
                         label="Reply"
                         onPress={onReply}
+                    />
+                )}
+                {onEdit && (
+                    <ActionRow
+                        icon={Pencil}
+                        label="Edit"
+                        onPress={onEdit}
                     />
                 )}
                 {onCopy && (

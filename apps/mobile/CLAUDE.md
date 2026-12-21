@@ -267,16 +267,23 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared) and
   `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
   measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead.
-  Reacting (the domain's `reactUseCase`, offered by `mayReactTo` where the user can write): a long press on a message — a
-  screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in `molecules/sheet`, six quick emojis
-  (`message-actions.ts`), the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own.
+  A long press on a message — a screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in
+  `molecules/sheet` wherever `messageActions` (`message-actions.ts`) offers something: the emojis, Reply and Edit where
+  the user can write, Copy text on any text (`expo-clipboard`, "Copied" told to a screen reader) — a removed group or a
+  send under way keeps Copy text alone. Reacting (the domain's `reactUseCase`, offered by `mayReactTo`): six quick
+  emojis, the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own.
   Replying, on the same messages: the sheet's Reply holds the message (`replyTarget`: id, text and author's name, as the
   web sends them) for the next send, shown above the composer by `composer-context-bar.tsx` ("Replying to <name>", the
   excerpt — `noticePreview`'s "📷 Photo" for a photo alone —, ✕), the field focused once the sheet's window is gone.
   A swipe to the right on the row does the same past 64 dp (gesture-handler's `usePanGesture`: right only, failing on a
   vertical move so the list scrolls; a reply arrow behind it; the spring back instant under reduced motion), as does a
   screen reader's "Reply".
-  No typing, editing or attaching yet.
+  Editing (the domain's `editMessageUseCase`, offered by `mayEdit`): the sheet's Edit fills the field with the text,
+  the bar says "Editing" with the excerpt and ✕, Send becomes ✓ ("Save edit", off while empty); saved, the bar goes at
+  once, the bubble showing the new text; a `failed` answer comes back to the edit with the text typed and "Couldn't save
+  your edit — try again.". The draft, the reply and the edit are `composer-state.ts`'s reducer: an edit and a reply
+  replace each other, the draft typed before an edit comes back when it ends — saved, cancelled, or its message gone or
+  no longer editable. No typing indicator or attaching yet.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`

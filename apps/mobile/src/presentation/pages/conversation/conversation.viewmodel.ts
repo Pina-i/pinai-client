@@ -1,13 +1,15 @@
 import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
 import { groupFact } from "@pinai/domain/models/conversation-list"
 import { actorUriToAddress, asActorUri } from "@pinai/domain/models/identity"
+import { noticePreview } from "@pinai/domain/models/message-notice"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
+import { editMessageUseCase } from "@pinai/domain/usecases/dm/edit-message.usecase"
 import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
 import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/react.usecase"
 import type { SendRoute } from "@pinai/domain/usecases/dm/send-message.usecase"
 import { setStringAsync } from "expo-clipboard"
 import { router } from "expo-router"
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type RefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { AccessibilityInfo, type FlatList, Keyboard, type TextInputInstance } from "react-native"
 import { getConversationCache, getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import { clearUnread, refreshConversationList, useConversationList } from "@/presentation/_libs/conversation-list"
@@ -18,7 +20,8 @@ import { onSocketConnected } from "@/presentation/_libs/socket"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
 import { useAppStore } from "@/store/store"
-import { messageActions, offersActions, quickReactions, replyTarget, type ReplyTarget } from "./message-actions"
+import { composerReducer, EMPTY_COMPOSER } from "./composer-state"
+import { messageActions, offersActions, quickReactions, replyTarget } from "./message-actions"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
@@ -39,9 +42,10 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const muted = useAppStore((s) => s.notifications.mutedConversations.includes(conversationId))
     const timeline = useConversationTimeline(conversationId)
     const [history, setHistory] = useState<History>("loading")
-    const [draft, setDraft] = useState("")
+    const [composer, dispatch] = useReducer(composerReducer, EMPTY_COMPOSER)
+    const { draft, replyingTo } = composer
+    const setDraft = useCallback((text: string) => dispatch({ type: "type", text }), [])
     const [actionsFor, setActionsFor] = useState<string | null>(null)
-    const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null)
     const inputRef = useRef<TextInputInstance>(null)
     const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     useEffect(() => () => clearTimeout(focusTimer.current), [])
@@ -115,7 +119,11 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         return route.recipientActorUri ? { kind: "dm", recipientAddress: route.recipientAddress } : null
     }, [route])
     const canReact = canWrite && reactionRoute !== null
-    const actionsOf = useCallback((message: CachedTimelineMessage) => messageActions(message, { canWrite: canReact }), [canReact])
+    const myAddress = user?.address
+    const actionsOf = useCallback(
+        (message: CachedTimelineMessage) => messageActions(message, { canWrite: canReact, myAddress }),
+        [canReact, myAddress]
+    )
 
     const react = useCallback(
         (messageId: string, emoji: string) => {
@@ -178,7 +186,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
                 .snapshot(conversationId)
                 ?.messages.find((m) => m.id === messageId)
             if (!message || !actionsOf(message).reply) return false
-            setReplyingTo(replyTarget(message))
+            dispatch({ type: "reply", target: replyTarget(message) })
             return true
         },
         [conversationId, actionsOf]
@@ -189,11 +197,45 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         },
         [takeReply, focusComposer]
     )
-    const cancelReply = useCallback(() => setReplyingTo(null), [])
+    const cancelReply = useCallback(() => dispatch({ type: "cancelReply" }), [])
     const replyFromActions = useCallback(() => {
         setActionsFor(null)
         if (actionsMessage && takeReply(actionsMessage.id)) focusComposer(AFTER_SHEET_MS)
     }, [actionsMessage, takeReply, focusComposer])
+
+    const editFromActions = useCallback(() => {
+        setActionsFor(null)
+        if (!actionsMessage || !actions?.edit) return
+        dispatch({ type: "edit", messageId: actionsMessage.id, text: actionsMessage.content })
+        focusComposer(AFTER_SHEET_MS)
+    }, [actionsMessage, actions, focusComposer])
+    const editingId = composer.editing?.messageId
+    const editingMessage = useMemo(() => {
+        const found = editingId ? rows.find((r) => r.kind === "message" && r.id === editingId) : undefined
+        return found?.kind === "message" && actionsOf(found.message).edit ? found.message : null
+    }, [editingId, rows, actionsOf])
+    // Gone from the cache, or no longer the user's to edit (removed from the group): the draft comes back.
+    if (composer.editing && !editingMessage) dispatch({ type: "leaveEdit" })
+    const cancelEdit = useCallback(() => dispatch({ type: "leaveEdit" }), [])
+    const saveEdit = useCallback(() => {
+        const { idpUrl, accessToken, user } = useAppStore.getState()
+        const { editing, draft: text } = composer
+        if (!editing || !user || text.trim() === "") return
+        const { messageId } = editing
+        dispatch({ type: "leaveEdit" })
+        const report = (error: unknown) => warnE2ee(`editing ${messageId}`, error)
+        const failed = () => dispatch({ type: "edit", messageId, text, failed: true })
+        editMessageUseCase(
+            { conversationId, messageId, text },
+            { me: { address: user.address }, session: idpUrl && accessToken ? { idpUrl, accessToken } : null },
+            { e2ee: getE2eePort(), dm: getDmPort(), cache: getConversationCache(), report }
+        )
+            .then((outcome) => outcome === "failed" && failed())
+            .catch((error: unknown) => {
+                report(error)
+                failed()
+            })
+    }, [composer, conversationId])
 
     const scrollToNewest = useCallback(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), [listRef])
 
@@ -201,8 +243,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         const { idpUrl, user } = useAppStore.getState()
         const content = draft.trim()
         if (!content || !route || !canWrite || !idpUrl || !user) return
-        setDraft("")
-        setReplyingTo(null)
+        dispatch({ type: "sent" })
         messageSends()
             .send(
                 { ...route, content, replyTo: replyingTo && { ...replyingTo.to }, attachmentIds: [], attachmentKeys: [] },
@@ -231,7 +272,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     return {
         rows,
         avatars,
-        myAddress: user?.address,
+        myAddress,
         name: row?.displayName ?? "",
         isGroup: row?.kind === "group",
         avatarSeed: row?.address ?? conversationId,
@@ -257,6 +298,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
                 messageId: actionsMessage.id,
                 reactions: actions.react ? quickReactions(actionsMessage.reactions) : null,
                 reply: actions.reply,
+                edit: actions.edit,
                 copy: actions.copy,
             },
         openActions,
@@ -264,6 +306,14 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         reactFromActions,
         copyFromActions,
         reply: replyingTo && { author: replyingTo.to.author, excerpt: replyingTo.excerpt },
+        editing: composer.editing &&
+            editingMessage && {
+                excerpt: noticePreview(editingMessage) ?? editingMessage.content,
+                failed: composer.editing.failed,
+            },
+        editFromActions,
+        cancelEdit,
+        saveEdit,
         startReply,
         cancelReply,
         replyFromActions,
