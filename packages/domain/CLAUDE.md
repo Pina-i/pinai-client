@@ -966,6 +966,12 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 - `mayReactTo(message)` — a message held under the IdP's id and read here: never `sending`, `failed`,
   `undelivered` or `undecrypted`. The phone offers its reactions by it.
 
+### models/emoji-picker.ts
+- What both pickers offer of emojibase's compact data, typed by the shape they read (`EmojiRecord`: the domain can't
+  import emojibase): `pickerEmojis` drops the regional indicators, the components (group 2) and the skin tones (only
+  the base emoji is kept); `EMOJI_CATEGORIES`; `matchesEmojiSearch` (the web's filter, a substring of label and tags),
+  `searchEmojis` (trimmed, empty finds none), `emojisByCategory`.
+
 ### ports/conversation-cache.port.ts + usecases/dm/receive-message.usecase.ts
 - `IConversationCache<M>` — one conversation's timeline (`ConversationTimeline`: messages,
   applied reaction ids, group events, new-device lines), read, and changed by a pure function
