@@ -2,7 +2,7 @@ import { bytesBase64 } from "../../models/bytes"
 import type { DirectMessage } from "../../models/dm"
 import type { ApplicationMessage, ReactionBody } from "../../models/e2ee"
 import { archivedReaction } from "../../models/history-archive"
-import { foldReaction, type ReactionApplication } from "../../models/reaction"
+import { foldReaction, mayReactTo, type ReactionApplication } from "../../models/reaction"
 import type { CachedTimelineMessage, IConversationCache } from "../../ports/conversation-cache.port"
 import type { IDmPort } from "../../ports/dm.port"
 import type { IE2eePort } from "../../ports/e2ee.port"
@@ -55,7 +55,7 @@ export async function reactUseCase<M extends CachedTimelineMessage>(
     // Never encrypted without a way to send it: a ciphertext not sent leaves the members' MLS counters behind for good.
     if (!route || !session) return "unsent"
     const held = (await deps.cache.read(conversationId)).messages.find((m) => m.id === messageId)
-    if (!held) return "unsent"
+    if (!held || !mayReactTo(held)) return "unsent"
     const op = held.reactions?.find((r) => r.emoji === emoji)?.reacted ? "remove" : "add"
     const application = (change: "add" | "remove"): ReactionApplication => ({
         reaction_message_id: deps.newId(),

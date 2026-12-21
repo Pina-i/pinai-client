@@ -6,6 +6,7 @@ import { getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import type { Message } from "@/lib/types"
 import { awaitsResend } from "@pinai/domain/models/dm"
 import { isOwnMessage } from "@pinai/domain/models/own-messages"
+import { mayReactTo } from "@pinai/domain/models/reaction"
 import { conversationCache } from "@/presentation/_libs/conversation-cache"
 
 export function useMessageItemViewModel(
@@ -113,6 +114,7 @@ export function useMessageItemViewModel(
     const showRetry = awaitsResend(message)
     const canRetry = showRetry && canResend(message)
     const isUndelivered = message.status === "failed" || message.status === "undelivered"
+    const canReact = mayReactTo(message)
 
     return {
         isOwn,
@@ -123,6 +125,7 @@ export function useMessageItemViewModel(
         cancelEdit,
         commitEdit,
         handleReaction,
+        canReact,
         handleDelete,
         handleReply,
         retrySend,

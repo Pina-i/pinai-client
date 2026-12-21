@@ -176,6 +176,20 @@ describe("reactUseCase", () => {
         expect(timeline().appliedReactionIds).toEqual({})
     })
 
+    it.each<[string, Partial<Row>]>([
+        ["still sending", { status: "sending" }],
+        ["failed", { status: "failed" }],
+        ["undelivered", { status: "undelivered" }],
+        ["undecrypted", { undecrypted: true }],
+    ])("encrypts nothing and shows nothing on a message %s", async (_, state) => {
+        const { deps, reactions } = harness([message(state)])
+
+        expect(await reactUseCase(THUMBS, DM, deps)).toBe("unsent")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(reactions()).toEqual([])
+    })
+
     describe("its echo", () => {
         const echo = {
             message_id: "server-r1",
