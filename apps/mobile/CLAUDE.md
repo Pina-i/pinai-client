@@ -270,7 +270,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   Reacting (the domain's `reactUseCase`, offered by `mayReactTo` where the user can write): a long press on a message — a
   screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in `molecules/sheet`, six quick emojis
   (`message-actions.ts`), the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own.
-  No typing, replying, editing or attaching yet.
+  Replying, on the same messages: the sheet's Reply holds the message (`replyTarget`: id, text and author's name, as the
+  web sends them) for the next send, shown above the composer by `composer-context-bar.tsx` ("Replying to <name>", the
+  excerpt — `noticePreview`'s "📷 Photo" for a photo alone —, ✕), the field focused once the sheet's window is gone.
+  No typing, editing or attaching yet.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`

@@ -1,5 +1,6 @@
 import { Send } from "lucide-react-native"
-import { Pressable, TextInput, View } from "react-native"
+import type { RefObject } from "react"
+import { Pressable, TextInput, type TextInputInstance, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 
 interface ComposerProps {
@@ -7,10 +8,11 @@ interface ComposerProps {
     draft: string
     onDraft: (text: string) => void
     onSend: () => void
+    inputRef: RefObject<TextInputInstance | null>
 }
 
 /** The prototype's composer, text only for now: the field and Send. */
-export function Composer({ name, draft, onDraft, onSend }: ComposerProps) {
+export function Composer({ name, draft, onDraft, onSend, inputRef }: ComposerProps) {
     const { theme } = useUnistyles()
     const empty = draft.trim() === ""
     const label = name ? `Message ${name}` : "Message"
@@ -18,6 +20,7 @@ export function Composer({ name, draft, onDraft, onSend }: ComposerProps) {
     return (
         <View style={styles.composer}>
             <TextInput
+                ref={inputRef}
                 accessibilityLabel={label}
                 placeholder={label}
                 placeholderTextColor={theme.colors.mutedForeground}

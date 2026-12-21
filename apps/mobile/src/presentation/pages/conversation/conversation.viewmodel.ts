@@ -7,8 +7,8 @@ import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversa
 import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/react.usecase"
 import type { SendRoute } from "@pinai/domain/usecases/dm/send-message.usecase"
 import { router } from "expo-router"
-import { type RefObject, useCallback, useEffect, useMemo, useState } from "react"
-import { type FlatList, Keyboard } from "react-native"
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type FlatList, Keyboard, type TextInputInstance } from "react-native"
 import { getConversationCache, getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import { clearUnread, refreshConversationList, useConversationList } from "@/presentation/_libs/conversation-list"
 import { dismissConversationNotice } from "@/presentation/_libs/message-notices"
@@ -18,10 +18,13 @@ import { onSocketConnected } from "@/presentation/_libs/socket"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
 import { useAppStore } from "@/store/store"
-import { quickReactions } from "./message-actions"
+import { quickReactions, replyTarget, type ReplyTarget } from "./message-actions"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
+
+// The sheet's `Modal` is its own window on Android: focused before it has slid away, the field gets no keyboard.
+const AFTER_SHEET_MS = 350
 
 /**
  * A conversation: its timeline from the phone's cache, its first history page read as it opens — which marks it read on
@@ -38,6 +41,10 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const [history, setHistory] = useState<History>("loading")
     const [draft, setDraft] = useState("")
     const [actionsFor, setActionsFor] = useState<string | null>(null)
+    const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null)
+    const inputRef = useRef<TextInputInstance>(null)
+    const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    useEffect(() => () => clearTimeout(focusTimer.current), [])
 
     // One read at a time: one asked meanwhile runs once after it, for what came during the first.
     const load = useMemo(
@@ -152,6 +159,34 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         [actionsMessage, react]
     )
 
+    const focusComposer = useCallback((delay: number) => {
+        clearTimeout(focusTimer.current)
+        focusTimer.current = setTimeout(() => inputRef.current?.focus(), delay)
+    }, [])
+    // Read from the cache as pressed, not from the rows, so the rows' callback stays the same and they stay memoised.
+    const takeReply = useCallback(
+        (messageId: string) => {
+            const message = getConversationCache()
+                .snapshot(conversationId)
+                ?.messages.find((m) => m.id === messageId)
+            if (!message || !mayReact(message)) return false
+            setReplyingTo(replyTarget(message))
+            return true
+        },
+        [conversationId, mayReact]
+    )
+    const startReply = useCallback(
+        (messageId: string) => {
+            if (takeReply(messageId)) focusComposer(0)
+        },
+        [takeReply, focusComposer]
+    )
+    const cancelReply = useCallback(() => setReplyingTo(null), [])
+    const replyFromActions = useCallback(() => {
+        setActionsFor(null)
+        if (actionsMessage && takeReply(actionsMessage.id)) focusComposer(AFTER_SHEET_MS)
+    }, [actionsMessage, takeReply, focusComposer])
+
     const scrollToNewest = useCallback(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), [listRef])
 
     const send = useCallback(() => {
@@ -159,11 +194,15 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         const content = draft.trim()
         if (!content || !route || !canWrite || !idpUrl || !user) return
         setDraft("")
+        setReplyingTo(null)
         messageSends()
-            .send({ ...route, content, replyTo: null, attachmentIds: [], attachmentKeys: [] }, sendContext(idpUrl, user))
+            .send(
+                { ...route, content, replyTo: replyingTo && { ...replyingTo.to }, attachmentIds: [], attachmentKeys: [] },
+                sendContext(idpUrl, user)
+            )
             .catch((error: unknown) => warnE2ee(`sending to ${conversationId}`, error))
         scrollToNewest()
-    }, [draft, route, canWrite, conversationId, scrollToNewest])
+    }, [draft, route, canWrite, replyingTo, conversationId, scrollToNewest])
 
     const retry = useCallback(
         (messageId: string) => {
@@ -200,6 +239,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         reload: () => void load(),
         draft,
         setDraft,
+        inputRef,
         send,
         retry,
         mayReact,
@@ -208,6 +248,10 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         openActions,
         closeActions,
         reactFromActions,
+        reply: replyingTo && { author: replyingTo.to.author, excerpt: replyingTo.excerpt },
+        startReply,
+        cancelReply,
+        replyFromActions,
         back,
     }
 }

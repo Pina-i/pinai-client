@@ -1,5 +1,5 @@
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
-import { BellOff, ChevronLeft, UserMinus } from "lucide-react-native"
+import { BellOff, ChevronLeft, Reply, UserMinus } from "lucide-react-native"
 import { useRef } from "react"
 import { FlatList, Pressable, Text, View } from "react-native"
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
@@ -8,6 +8,7 @@ import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { Button } from "@/presentation/atoms/button/button"
 import { Sheet } from "@/presentation/molecules/sheet/sheet"
 import { Composer } from "./composer"
+import { ComposerContextBar } from "./composer-context-bar"
 import { useConversationViewModel } from "./conversation.viewmodel"
 import { MessageActionsSheet } from "./message-actions-sheet"
 import { MessageRow } from "./message-row"
@@ -152,12 +153,24 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     </View>
                 ) : (
                     vm.canWrite && (
-                        <Composer
-                            name={vm.name}
-                            draft={vm.draft}
-                            onDraft={vm.setDraft}
-                            onSend={vm.send}
-                        />
+                        <>
+                            {vm.reply && (
+                                <ComposerContextBar
+                                    icon={Reply}
+                                    eyebrow={`Replying to ${vm.reply.author}`}
+                                    excerpt={vm.reply.excerpt}
+                                    cancelLabel="Cancel reply"
+                                    onCancel={vm.cancelReply}
+                                />
+                            )}
+                            <Composer
+                                name={vm.name}
+                                draft={vm.draft}
+                                onDraft={vm.setDraft}
+                                onSend={vm.send}
+                                inputRef={vm.inputRef}
+                            />
+                        </>
                     )
                 )}
             </Animated.View>
@@ -171,6 +184,7 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     <MessageActionsSheet
                         reactions={vm.actions.reactions}
                         onReact={vm.reactFromActions}
+                        onReply={vm.replyFromActions}
                     />
                 )}
             </Sheet>

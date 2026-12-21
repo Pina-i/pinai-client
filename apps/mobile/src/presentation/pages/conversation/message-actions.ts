@@ -1,4 +1,7 @@
+import { noticePreview } from "@pinai/domain/models/message-notice"
 import type { MessageReaction } from "@pinai/domain/models/reaction"
+import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
+import type { SendIntent } from "@pinai/domain/usecases/dm/send-message.usecase"
 
 // ❤️ with its variation selector, as the web's picker (emojibase) sends it: without, it would be another chip.
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const
@@ -15,4 +18,20 @@ export function quickReactions(reactions: readonly MessageReaction[] | undefined
         emoji,
         reacted: reactions?.some((reaction) => reaction.emoji === emoji && reaction.reacted && reaction.count > 0) ?? false,
     }))
+}
+
+export interface ReplyTarget {
+    /** What the send carries, as the web builds it: the message's id, text and author's name. */
+    to: NonNullable<SendIntent["replyTo"]>
+    /** The composer bar's line: the text, else what came with it ("📷 Photo"). */
+    excerpt: string
+}
+
+export function replyTarget(
+    message: Pick<CachedTimelineMessage, "id" | "author" | "content" | "undecrypted" | "attachments" | "attachmentKeys">
+): ReplyTarget {
+    return {
+        to: { id: message.id, author: message.author, content: message.content },
+        excerpt: noticePreview(message) ?? message.content,
+    }
 }

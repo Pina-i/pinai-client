@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { QUICK_REACTIONS, quickReactions } from "../src/presentation/pages/conversation/message-actions"
+import { QUICK_REACTIONS, quickReactions, replyTarget } from "../src/presentation/pages/conversation/message-actions"
 
 describe("quickReactions", () => {
     it("offers the six emojis, none marked on a message without reactions", () => {
@@ -17,5 +17,28 @@ describe("quickReactions", () => {
 
     it("keeps the heart's variation selector, as the web sends it", () => {
         expect(QUICK_REACTIONS[1]).toBe("\u2764\uFE0F")
+    })
+})
+
+describe("replyTarget", () => {
+    const message = { id: "m1", author: "Mere", content: "  See you at the marae  " }
+
+    it("carries the message's id, text and author as the send's replyTo", () => {
+        expect(replyTarget(message).to).toEqual({ id: "m1", author: "Mere", content: "  See you at the marae  " })
+    })
+
+    it("shows the text, trimmed, as the excerpt", () => {
+        expect(replyTarget(message).excerpt).toBe("See you at the marae")
+    })
+
+    it("names a photo sent alone, its text empty in the send as on the web", () => {
+        const photo = {
+            id: "m2",
+            author: "Mere",
+            content: "",
+            attachments: [{ id: "a1", mime_type: "application/octet-stream", byte_size: 10, original_filename: "encrypted" }],
+            attachmentKeys: { a1: { mime_type: "image/jpeg" } },
+        } as unknown as Parameters<typeof replyTarget>[0]
+        expect(replyTarget(photo)).toEqual({ to: { id: "m2", author: "Mere", content: "" }, excerpt: "📷 Photo" })
     })
 })

@@ -1,14 +1,17 @@
+import { type LucideIcon, Reply } from "lucide-react-native"
 import { Pressable, Text, View } from "react-native"
-import { StyleSheet } from "react-native-unistyles"
+import { StyleSheet, useUnistyles } from "react-native-unistyles"
+import { Group, GroupRow } from "@/presentation/molecules/group/group"
 import type { QuickReaction } from "./message-actions"
 
 interface MessageActionsSheetProps {
     reactions: QuickReaction[]
     onReact: (emoji: string) => void
+    onReply: () => void
 }
 
-/** What a long press on a message offers: the quick reactions on top. Its parent `Sheet` holds it. */
-export function MessageActionsSheet({ reactions, onReact }: MessageActionsSheetProps) {
+/** What a long press on a message offers: the quick reactions on top, then what to do with it. Its parent `Sheet` holds it. */
+export function MessageActionsSheet({ reactions, onReact, onReply }: MessageActionsSheetProps) {
     return (
         <View style={styles.content}>
             <View style={styles.reactions}>
@@ -25,7 +28,31 @@ export function MessageActionsSheet({ reactions, onReact }: MessageActionsSheetP
                     </Pressable>
                 ))}
             </View>
+            <Group>
+                <ActionRow
+                    icon={Reply}
+                    label="Reply"
+                    onPress={onReply}
+                />
+            </Group>
         </View>
+    )
+}
+
+function ActionRow({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
+    const { theme } = useUnistyles()
+    return (
+        <GroupRow
+            accessibilityLabel={label}
+            onPress={onPress}
+        >
+            <Icon
+                size={18}
+                color={theme.colors.foreground}
+                strokeWidth={1.9}
+            />
+            <Text style={styles.actionLabel}>{label}</Text>
+        </GroupRow>
     )
 }
 
@@ -54,5 +81,11 @@ const styles = StyleSheet.create((theme) => ({
     },
     emoji: {
         fontSize: 24,
+    },
+    actionLabel: {
+        flex: 1,
+        fontFamily: "DM Sans",
+        fontSize: 15,
+        color: theme.colors.foreground,
     },
 }))
