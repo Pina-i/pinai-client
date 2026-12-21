@@ -86,6 +86,15 @@ describe("editMessageUseCase", () => {
         expect(held().content).toBe("kia ora")
     })
 
+    it("changes nothing and sends nothing without a session, and answers that it failed", async () => {
+        const { deps, held } = harness()
+
+        expect(await editMessageUseCase(edit("kia ora koutou"), { ...CONTEXT, session: null }, deps)).toBe("failed")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(held()).toEqual(message())
+    })
+
     it("puts the text back when the send fails, and answers so", async () => {
         const { deps, held } = harness()
         deps.dm.editMessage.mockRejectedValue(new Error("500"))
