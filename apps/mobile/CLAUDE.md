@@ -261,13 +261,16 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   group, name, `groupFact`, muted); the timeline from the cache, an inverted `FlatList` (pinned to the newest),
   `timeline-rows.ts` — `interleaveTimeline` with the group's changes (`describeGroupEvent`) and the new-device lines
   (`describeNewDevice`, the explanation on a tap), `dayDividerLabel`, `startsRun`; each message its avatar, author,
-  time, text, a reply's quote, "(edited)", reactions as chips (read-only), images, another file by its name;
+  time, text, a reply's quote, "(edited)", reactions as chips, images, another file by its name;
   `sending` faded, `failed` / undelivered with "Not delivered", `UNDELIVERED_DM_HINT` for a DM and Retry (`canResend`),
   "Sent again" once resent. As it opens and when the socket comes back (the app back in front): the domain's
   `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared) and
   `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
-  measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead. No typing,
-  replying, reacting, editing or attaching yet.
+  measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead.
+  Reacting (the domain's `reactUseCase`, offered by `mayReactTo` where the user can write): a long press on a message — a
+  screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in `molecules/sheet`, six quick emojis
+  (`message-actions.ts`), the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own.
+  No typing, replying, editing or attaching yet.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`

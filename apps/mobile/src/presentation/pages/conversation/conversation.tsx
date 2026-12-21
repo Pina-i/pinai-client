@@ -6,8 +6,10 @@ import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-re
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { Button } from "@/presentation/atoms/button/button"
+import { Sheet } from "@/presentation/molecules/sheet/sheet"
 import { Composer } from "./composer"
 import { useConversationViewModel } from "./conversation.viewmodel"
+import { MessageActionsSheet } from "./message-actions-sheet"
 import { MessageRow } from "./message-row"
 import { DayLine, NoticeLine } from "./timeline-line"
 import type { TimelineRow } from "./timeline-rows"
@@ -87,7 +89,10 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                                 own={item.message.authorAddress === vm.myAddress}
                                 avatarUrl={(item.message.authorAddress && vm.avatars.get(item.message.authorAddress)) || null}
                                 isGroup={vm.isGroup}
+                                selected={vm.actions?.messageId === item.id}
                                 onRetry={vm.retry}
+                                onActions={vm.mayReact(item.message) ? vm.openActions : undefined}
+                                onToggleReaction={vm.mayReact(item.message) ? vm.react : undefined}
                             />
                         ) : item.kind === "day" ? (
                             <DayLine label={item.label} />
@@ -156,6 +161,19 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     )
                 )}
             </Animated.View>
+
+            <Sheet
+                visible={vm.actions !== null}
+                label="Message actions"
+                onClose={vm.closeActions}
+            >
+                {vm.actions && (
+                    <MessageActionsSheet
+                        reactions={vm.actions.reactions}
+                        onReact={vm.reactFromActions}
+                    />
+                )}
+            </Sheet>
         </View>
     )
 }

@@ -17,11 +17,27 @@ interface MessageRowProps {
     own: boolean
     avatarUrl: string | null
     isGroup: boolean
+    /** Its actions sheet is open: the row is marked. */
+    selected: boolean
     onRetry: (messageId: string) => void
+    /** A long press opens its actions; absent where it offers none. */
+    onActions?: (messageId: string) => void
+    /** Tapping a reaction toggles the user's own; absent where reacting isn't offered. */
+    onToggleReaction?: (messageId: string, emoji: string) => void
 }
 
 /** A message as the prototype's thread draws it: avatar, author in the serif, time, text, then what came with it. */
-export const MessageRow = memo(function MessageRow({ message, first, own, avatarUrl, isGroup, onRetry }: MessageRowProps) {
+export const MessageRow = memo(function MessageRow({
+    message,
+    first,
+    own,
+    avatarUrl,
+    isGroup,
+    selected,
+    onRetry,
+    onActions,
+    onToggleReaction,
+}: MessageRowProps) {
     const { theme } = useUnistyles()
     const time = timeOfDay(message.createdAt)
     const showRetry = own && awaitsResend(message)
@@ -35,13 +51,12 @@ export const MessageRow = memo(function MessageRow({ message, first, own, avatar
         message.edited && "edited",
         message.status === "sending" && "sending",
         ...files.map(({ key }) => key?.original_filename ?? "an attachment"),
-        ...reactions.map((reaction) => `${reaction.emoji} ${reaction.count}${reaction.reacted ? ", yours among them" : ""}`),
     ]
         .filter(Boolean)
         .join(". ")
 
     return (
-        <View style={[styles.row(first), showRetry && styles.retryCard]}>
+        <View style={[styles.row(first), showRetry && styles.retryCard, selected && styles.selected]}>
             <View style={styles.avatarColumn}>
                 {first && (
                     <Avatar
@@ -53,9 +68,14 @@ export const MessageRow = memo(function MessageRow({ message, first, own, avatar
                 )}
             </View>
             <View style={styles.body}>
-                <View
+                <Pressable
                     accessible
                     accessibilityLabel={label}
+                    accessibilityActions={onActions ? [{ name: "messageActions", label: "Message actions" }] : undefined}
+                    onAccessibilityAction={(event) => {
+                        if (event.nativeEvent.actionName === "messageActions") onActions?.(message.id)
+                    }}
+                    onLongPress={onActions && (() => onActions(message.id))}
                 >
                     {message.replyTo && (
                         <View style={styles.reply}>
@@ -115,20 +135,27 @@ export const MessageRow = memo(function MessageRow({ message, first, own, avatar
                             </View>
                         )
                     )}
-                    {reactions.length > 0 && (
-                        <View style={styles.reactions}>
-                            {reactions.map((reaction) => (
-                                <View
-                                    key={reaction.emoji}
-                                    style={reaction.reacted ? styles.reactionMine : styles.reaction}
-                                >
-                                    <Text style={reaction.reacted ? styles.emojiMine : styles.emoji}>{reaction.emoji}</Text>
-                                    <Text style={styles.count}>{reaction.count}</Text>
-                                </View>
-                            ))}
-                        </View>
-                    )}
-                </View>
+                </Pressable>
+                {reactions.length > 0 && (
+                    <View style={styles.reactions}>
+                        {reactions.map((reaction) => (
+                            <Pressable
+                                key={reaction.emoji}
+                                accessibilityRole={onToggleReaction ? "button" : undefined}
+                                accessibilityLabel={`${reaction.emoji} ${reaction.count}${reaction.reacted ? ", yours among them" : ""}`}
+                                accessibilityHint={onToggleReaction && (reaction.reacted ? "Removes your reaction" : "Adds your reaction")}
+                                accessibilityState={onToggleReaction && { selected: reaction.reacted }}
+                                disabled={!onToggleReaction}
+                                onPress={() => onToggleReaction?.(message.id, reaction.emoji)}
+                                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                                style={({ pressed }) => [reaction.reacted ? styles.reactionMine : styles.reaction, pressed && styles.reactionPressed]}
+                            >
+                                <Text style={reaction.reacted ? styles.emojiMine : styles.emoji}>{reaction.emoji}</Text>
+                                <Text style={styles.count}>{reaction.count}</Text>
+                            </Pressable>
+                        ))}
+                    </View>
+                )}
                 {undelivered &&
                     (showRetry ? (
                         <View
@@ -185,6 +212,9 @@ const styles = StyleSheet.create((theme) => ({
         paddingBottom: 8,
         borderRadius: 14,
         backgroundColor: tint(theme.colors.dnd, 0.07),
+    },
+    selected: {
+        backgroundColor: theme.colors.surface2,
     },
     avatarColumn: {
         width: 34,
@@ -300,6 +330,9 @@ const styles = StyleSheet.create((theme) => ({
         borderWidth: 1,
         borderColor: theme.colors.chatLine,
         backgroundColor: theme.colors.chatSoft,
+    },
+    reactionPressed: {
+        backgroundColor: theme.colors.surface3,
     },
     emoji: {
         fontSize: 12,

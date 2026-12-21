@@ -1,13 +1,15 @@
 import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
 import { groupFact } from "@pinai/domain/models/conversation-list"
 import { actorUriToAddress, asActorUri } from "@pinai/domain/models/identity"
+import { mayReactTo } from "@pinai/domain/models/reaction"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
 import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
+import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/react.usecase"
 import type { SendRoute } from "@pinai/domain/usecases/dm/send-message.usecase"
 import { router } from "expo-router"
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react"
-import type { FlatList } from "react-native"
-import { getConversationCache, getDmPort, getE2eePort } from "@/ioc"
+import { type FlatList, Keyboard } from "react-native"
+import { getConversationCache, getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import { clearUnread, refreshConversationList, useConversationList } from "@/presentation/_libs/conversation-list"
 import { dismissConversationNotice } from "@/presentation/_libs/message-notices"
 import { messageSends, sendContext } from "@/presentation/_libs/message-sends"
@@ -16,6 +18,7 @@ import { onSocketConnected } from "@/presentation/_libs/socket"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
 import { useAppStore } from "@/store/store"
+import { quickReactions } from "./message-actions"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
@@ -34,6 +37,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const timeline = useConversationTimeline(conversationId)
     const [history, setHistory] = useState<History>("loading")
     const [draft, setDraft] = useState("")
+    const [actionsFor, setActionsFor] = useState<string | null>(null)
 
     // One read at a time: one asked meanwhile runs once after it, for what came during the first.
     const load = useMemo(
@@ -98,6 +102,56 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     )
     const canWrite = route !== null && !removed && (route.kind === "group" || route.recipientActorUri !== null)
 
+    const reactionRoute = useMemo<ReactionRoute | null>(() => {
+        if (!route) return null
+        if (route.kind === "group") return { kind: "group" }
+        return route.recipientActorUri ? { kind: "dm", recipientAddress: route.recipientAddress } : null
+    }, [route])
+    const canReact = canWrite && reactionRoute !== null
+    const mayReact = useCallback((message: CachedTimelineMessage) => canReact && mayReactTo(message), [canReact])
+
+    const react = useCallback(
+        (messageId: string, emoji: string) => {
+            const { idpUrl, accessToken, user } = useAppStore.getState()
+            if (!canReact || !user) return
+            const report = (error: unknown) => warnE2ee(`reacting to ${messageId}`, error)
+            reactUseCase(
+                { conversationId, messageId, emoji },
+                {
+                    me: { address: user.address, name: user.display_name ?? user.preferred_username },
+                    route: reactionRoute,
+                    session: idpUrl && accessToken ? { idpUrl, accessToken } : null,
+                },
+                {
+                    e2ee: getE2eePort(),
+                    dm: getDmPort(),
+                    group: getGroupPort(),
+                    cache: getConversationCache(),
+                    newId: () => crypto.randomUUID(),
+                    report,
+                }
+            ).catch(report)
+        },
+        [canReact, conversationId, reactionRoute]
+    )
+
+    const actionsMessage = useMemo(() => {
+        const found = actionsFor ? rows.find((r) => r.kind === "message" && r.id === actionsFor) : undefined
+        return found?.kind === "message" && mayReact(found.message) ? found.message : null
+    }, [actionsFor, rows, mayReact])
+    const openActions = useCallback((messageId: string) => {
+        Keyboard.dismiss()
+        setActionsFor(messageId)
+    }, [])
+    const closeActions = useCallback(() => setActionsFor(null), [])
+    const reactFromActions = useCallback(
+        (emoji: string) => {
+            if (actionsMessage) react(actionsMessage.id, emoji)
+            setActionsFor(null)
+        },
+        [actionsMessage, react]
+    )
+
     const scrollToNewest = useCallback(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), [listRef])
 
     const send = useCallback(() => {
@@ -148,6 +202,12 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         setDraft,
         send,
         retry,
+        mayReact,
+        react,
+        actions: actionsMessage && { messageId: actionsMessage.id, reactions: quickReactions(actionsMessage.reactions) },
+        openActions,
+        closeActions,
+        reactFromActions,
         back,
     }
 }
