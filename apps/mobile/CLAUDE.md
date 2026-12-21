@@ -275,9 +275,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   ("More emojis") turns the same sheet into `organisms/emoji-picker` (70 % of the screen, an arrow back to the actions):
   a pick reacts and closes. Inside the sheet's `Modal` Reanimated's keyboard reads nothing and Android resizes nothing:
   RN's keyboard events, when they reach it, end the grid above the keyboard; dragging the grid dismisses it anyway.
-  Replying, on the same messages: the sheet's Reply holds the message (`replyTarget`: id, text and author's name, as the
-  web sends them) for the next send, shown above the composer by `composer-context-bar.tsx` ("Replying to <name>", the
-  excerpt — `noticePreview`'s "📷 Photo" for a photo alone —, ✕), the field focused once the sheet's window is gone.
+  Replying, on the same messages: the sheet's Reply holds the message (`replyTarget`: id, author's name and the
+  domain's `replyQuote`, as the web sends them) for the next send, shown above the composer by
+  `composer-context-bar.tsx` ("Replying to <name>", the quote — "📷 Photo" for a photo alone —, ✕), the field focused
+  once the sheet's window is gone.
   A swipe to the right on the row does the same past 64 dp (gesture-handler's `usePanGesture`: right only, failing on a
   vertical move so the list scrolls; a reply arrow behind it; the spring back instant under reduced motion), as does a
   screen reader's "Reply".

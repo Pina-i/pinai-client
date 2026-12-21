@@ -56,6 +56,8 @@ const fontPlugin: [string, object] = [
 const NO_BUILD_DAEMONS: Record<string, string> = {
     "org.gradle.daemon": "false",
     "kotlin.compiler.execution.strategy": "in-process",
+    // Kotlin compiles in Gradle's own JVM, so every module's compiler classes share its metaspace: 512 MB ran out.
+    "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8",
 }
 
 const withoutBuildDaemons: ConfigPlugin = (config) =>
