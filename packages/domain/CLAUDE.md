@@ -932,6 +932,9 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   device's own).
 - `isOwnMessage` — the user's own message by its author's address, never the display name another
   person may share: what offers Edit, and what `editMessageUseCase` edits.
+- `mayEdit(message, myAddress)` — the user's own message with a text that `mayReactTo` takes: never a send under
+  way or one that didn't arrive (its id may be the client's), never an undecrypted placeholder. The phone offers Edit
+  by it.
 
 ### models/received-message.ts
 - `receivedMessage(wire, app, source)` — the one builder for history rows
