@@ -42,10 +42,7 @@ export async function editMessageUseCase<M extends CachedTimelineMessage>(
     const text = edit.text.trim()
     const held = (await deps.cache.read(conversationId)).messages.find((m) => m.id === messageId)
     if (!held || !isOwnMessage(held, context.me.address)) return "unchanged"
-    if (!text) {
-        await deps.cache.update(conversationId, (t) => withMessage(t, messageId, (m) => ({ ...m, content: text, edited: true })))
-        return "unchanged"
-    }
+    if (!text || text === held.content) return "unchanged"
     const { session } = context
     if (!session) return "failed"
 

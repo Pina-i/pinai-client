@@ -86,6 +86,24 @@ describe("editMessageUseCase", () => {
         expect(held().content).toBe("kia ora")
     })
 
+    it("sends nothing for an emptied text, and leaves the message as it was", async () => {
+        const { deps, held } = harness()
+
+        expect(await editMessageUseCase(edit("   "), CONTEXT, deps)).toBe("unchanged")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(held()).toEqual(message())
+    })
+
+    it("sends nothing for a text left as it was", async () => {
+        const { deps, held } = harness()
+
+        expect(await editMessageUseCase(edit(" kia ora "), CONTEXT, deps)).toBe("unchanged")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(held()).toEqual(message())
+    })
+
     it("changes nothing and sends nothing without a session, and answers that it failed", async () => {
         const { deps, held } = harness()
 
