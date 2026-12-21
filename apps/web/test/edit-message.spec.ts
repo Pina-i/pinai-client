@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { archivedEdit } from "@pinai/domain/models/history-archive"
+import { editedSince } from "@pinai/domain/models/received-message"
 import type { CachedTimelineMessage, ConversationTimeline, IConversationCache } from "@pinai/domain/ports/conversation-cache.port"
 import type { IDmPort } from "@pinai/domain/ports/dm.port"
 import { editMessageUseCase, type EditContext } from "@pinai/domain/usecases/dm/edit-message.usecase"
@@ -62,6 +63,15 @@ describe("editMessageUseCase", () => {
         })
         expect(deps.dm.editMessage).toHaveBeenCalledWith(IDP, "access-1", "m1", btoa("ciphertext"))
         expect(held()).toMatchObject({ content: "kia ora koutou", edited: true })
+    })
+
+    it("forgets an earlier edit's time: the IdP's row then holds this device's own edit, which never decrypts here", async () => {
+        const { deps, held } = harness([message({ content: "kia ora e hoa", edited: true, editedAt: AT })])
+
+        await editMessageUseCase(edit("kia ora koutou"), CONTEXT, deps)
+
+        expect(held()).toEqual(message({ content: "kia ora koutou", edited: true }))
+        expect(editedSince(held(), NOW)).toBe(false)
     })
 
     it("archives the edit under its ciphertext, the message's author as its sender", async () => {

@@ -46,7 +46,7 @@ export async function editMessageUseCase<M extends CachedTimelineMessage>(
     const { session } = context
     if (!session) return "failed"
 
-    await deps.cache.update(conversationId, (t) => withMessage(t, messageId, (m) => ({ ...m, content: text, edited: true })))
+    await deps.cache.update(conversationId, (t) => withMessage(t, messageId, (m) => editedHere(m, text)))
     const message: ApplicationMessage<EditBody> = {
         version: 1,
         kind: "edit",
@@ -67,6 +67,13 @@ export async function editMessageUseCase<M extends CachedTimelineMessage>(
         await deps.cache.update(conversationId, (t) => withMessage(t, messageId, (m) => (m.content === text ? asBefore(m, held) : m)))
         return "failed"
     }
+}
+
+// Of unknown time, as `editedSince` reads it: its row's edit is this device's own, whose ciphertext never decrypts here.
+function editedHere<M extends CachedTimelineMessage>(message: M, text: string): M {
+    const edited = { ...message, content: text, edited: true }
+    delete edited.editedAt
+    return edited
 }
 
 function asBefore<M extends CachedTimelineMessage>(message: M, before: M): M {
