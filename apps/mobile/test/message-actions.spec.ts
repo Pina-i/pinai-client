@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { QUICK_REACTIONS, quickReactions, replyTarget } from "../src/presentation/pages/conversation/message-actions"
+import { messageActions, offersActions, QUICK_REACTIONS, quickReactions, replyTarget } from "../src/presentation/pages/conversation/message-actions"
 
 describe("quickReactions", () => {
     it("offers the six emojis, none marked on a message without reactions", () => {
@@ -40,5 +40,35 @@ describe("replyTarget", () => {
             attachmentKeys: { a1: { mime_type: "image/jpeg" } },
         } as unknown as Parameters<typeof replyTarget>[0]
         expect(replyTarget(photo)).toEqual({ to: { id: "m2", author: "Mere", content: "" }, excerpt: "📷 Photo" })
+    })
+})
+
+describe("messageActions", () => {
+    const text = { content: "Kia ora" }
+
+    it("offers the emojis, Reply and Copy text on a message read here where the user can write", () => {
+        expect(messageActions(text, { canWrite: true })).toEqual({ react: true, reply: true, copy: true })
+    })
+
+    it("keeps only Copy text where the user can't write, a group they were removed from", () => {
+        const actions = messageActions(text, { canWrite: false })
+        expect(actions).toEqual({ react: false, reply: false, copy: true })
+        expect(offersActions(actions)).toBe(true)
+    })
+
+    it("keeps only Copy text on a send under way or one that didn't arrive", () => {
+        for (const status of ["sending", "failed", "undelivered"] as const) {
+            expect(messageActions({ ...text, status }, { canWrite: true })).toEqual({ react: false, reply: false, copy: true })
+        }
+    })
+
+    it("offers nothing on a placeholder for a text not decrypted", () => {
+        const actions = messageActions({ ...text, undecrypted: true }, { canWrite: true })
+        expect(offersActions(actions)).toBe(false)
+    })
+
+    it("copies nothing from a message without text, a photo sent alone", () => {
+        expect(messageActions({ content: " " }, { canWrite: true }).copy).toBe(false)
+        expect(offersActions(messageActions({ content: "", status: "failed" }, { canWrite: true }))).toBe(false)
     })
 })

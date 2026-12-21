@@ -10,6 +10,7 @@ import { Sheet } from "@/presentation/molecules/sheet/sheet"
 import { Composer } from "./composer"
 import { ComposerContextBar } from "./composer-context-bar"
 import { useConversationViewModel } from "./conversation.viewmodel"
+import { offersActions } from "./message-actions"
 import { MessageActionsSheet } from "./message-actions-sheet"
 import { MessageRow } from "./message-row"
 import { DayLine, NoticeLine } from "./timeline-line"
@@ -82,8 +83,11 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     inverted
                     data={vm.rows}
                     keyExtractor={(row) => row.id}
-                    renderItem={({ item }) =>
-                        item.kind === "message" ? (
+                    renderItem={({ item }) => {
+                        if (item.kind === "day") return <DayLine label={item.label} />
+                        if (item.kind !== "message") return <NoticeLine notice={item.notice} />
+                        const actions = vm.actionsOf(item.message)
+                        return (
                             <MessageRow
                                 message={item.message}
                                 first={item.first}
@@ -92,16 +96,12 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                                 isGroup={vm.isGroup}
                                 selected={vm.actions?.messageId === item.id}
                                 onRetry={vm.retry}
-                                onActions={vm.mayReact(item.message) ? vm.openActions : undefined}
-                                onToggleReaction={vm.mayReact(item.message) ? vm.react : undefined}
-                                onReply={vm.mayReact(item.message) ? vm.startReply : undefined}
+                                onActions={offersActions(actions) ? vm.openActions : undefined}
+                                onToggleReaction={actions.react ? vm.react : undefined}
+                                onReply={actions.reply ? vm.startReply : undefined}
                             />
-                        ) : item.kind === "day" ? (
-                            <DayLine label={item.label} />
-                        ) : (
-                            <NoticeLine notice={item.notice} />
                         )
-                    }
+                    }}
                     keyboardDismissMode="on-drag"
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={styles.timeline}
@@ -185,7 +185,8 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     <MessageActionsSheet
                         reactions={vm.actions.reactions}
                         onReact={vm.reactFromActions}
-                        onReply={vm.replyFromActions}
+                        onReply={vm.actions.reply ? vm.replyFromActions : undefined}
+                        onCopy={vm.actions.copy ? vm.copyFromActions : undefined}
                     />
                 )}
             </Sheet>

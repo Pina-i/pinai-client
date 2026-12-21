@@ -1,39 +1,52 @@
-import { type LucideIcon, Reply } from "lucide-react-native"
+import { Copy, type LucideIcon, Reply } from "lucide-react-native"
 import { Pressable, Text, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Group, GroupRow } from "@/presentation/molecules/group/group"
 import type { QuickReaction } from "./message-actions"
 
 interface MessageActionsSheetProps {
-    reactions: QuickReaction[]
+    /** Absent where the user can't react. */
+    reactions: QuickReaction[] | null
     onReact: (emoji: string) => void
-    onReply: () => void
+    onReply?: () => void
+    onCopy?: () => void
 }
 
 /** What a long press on a message offers: the quick reactions on top, then what to do with it. Its parent `Sheet` holds it. */
-export function MessageActionsSheet({ reactions, onReact, onReply }: MessageActionsSheetProps) {
+export function MessageActionsSheet({ reactions, onReact, onReply, onCopy }: MessageActionsSheetProps) {
     return (
         <View style={styles.content}>
-            <View style={styles.reactions}>
-                {reactions.map(({ emoji, reacted }) => (
-                    <Pressable
-                        key={emoji}
-                        accessibilityRole="button"
-                        accessibilityLabel={reacted ? `Remove ${emoji}` : `React with ${emoji}`}
-                        accessibilityState={{ selected: reacted }}
-                        onPress={() => onReact(emoji)}
-                        style={({ pressed }) => [styles.reaction, reacted && styles.reacted, pressed && styles.pressed]}
-                    >
-                        <Text style={styles.emoji}>{emoji}</Text>
-                    </Pressable>
-                ))}
-            </View>
+            {reactions && (
+                <View style={styles.reactions}>
+                    {reactions.map(({ emoji, reacted }) => (
+                        <Pressable
+                            key={emoji}
+                            accessibilityRole="button"
+                            accessibilityLabel={reacted ? `Remove ${emoji}` : `React with ${emoji}`}
+                            accessibilityState={{ selected: reacted }}
+                            onPress={() => onReact(emoji)}
+                            style={({ pressed }) => [styles.reaction, reacted && styles.reacted, pressed && styles.pressed]}
+                        >
+                            <Text style={styles.emoji}>{emoji}</Text>
+                        </Pressable>
+                    ))}
+                </View>
+            )}
             <Group>
-                <ActionRow
-                    icon={Reply}
-                    label="Reply"
-                    onPress={onReply}
-                />
+                {onReply && (
+                    <ActionRow
+                        icon={Reply}
+                        label="Reply"
+                        onPress={onReply}
+                    />
+                )}
+                {onCopy && (
+                    <ActionRow
+                        icon={Copy}
+                        label="Copy text"
+                        onPress={onCopy}
+                    />
+                )}
             </Group>
         </View>
     )

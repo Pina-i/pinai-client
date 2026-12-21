@@ -1,14 +1,14 @@
 import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
 import { groupFact } from "@pinai/domain/models/conversation-list"
 import { actorUriToAddress, asActorUri } from "@pinai/domain/models/identity"
-import { mayReactTo } from "@pinai/domain/models/reaction"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
 import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
 import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/react.usecase"
 import type { SendRoute } from "@pinai/domain/usecases/dm/send-message.usecase"
+import { setStringAsync } from "expo-clipboard"
 import { router } from "expo-router"
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type FlatList, Keyboard, type TextInputInstance } from "react-native"
+import { AccessibilityInfo, type FlatList, Keyboard, type TextInputInstance } from "react-native"
 import { getConversationCache, getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import { clearUnread, refreshConversationList, useConversationList } from "@/presentation/_libs/conversation-list"
 import { dismissConversationNotice } from "@/presentation/_libs/message-notices"
@@ -18,7 +18,7 @@ import { onSocketConnected } from "@/presentation/_libs/socket"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
 import { useAppStore } from "@/store/store"
-import { quickReactions, replyTarget, type ReplyTarget } from "./message-actions"
+import { messageActions, offersActions, quickReactions, replyTarget, type ReplyTarget } from "./message-actions"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
@@ -115,7 +115,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         return route.recipientActorUri ? { kind: "dm", recipientAddress: route.recipientAddress } : null
     }, [route])
     const canReact = canWrite && reactionRoute !== null
-    const mayReact = useCallback((message: CachedTimelineMessage) => canReact && mayReactTo(message), [canReact])
+    const actionsOf = useCallback((message: CachedTimelineMessage) => messageActions(message, { canWrite: canReact }), [canReact])
 
     const react = useCallback(
         (messageId: string, emoji: string) => {
@@ -144,8 +144,9 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
 
     const actionsMessage = useMemo(() => {
         const found = actionsFor ? rows.find((r) => r.kind === "message" && r.id === actionsFor) : undefined
-        return found?.kind === "message" && mayReact(found.message) ? found.message : null
-    }, [actionsFor, rows, mayReact])
+        return found?.kind === "message" && offersActions(actionsOf(found.message)) ? found.message : null
+    }, [actionsFor, rows, actionsOf])
+    const actions = useMemo(() => actionsMessage && actionsOf(actionsMessage), [actionsMessage, actionsOf])
     const openActions = useCallback((messageId: string) => {
         Keyboard.dismiss()
         setActionsFor(messageId)
@@ -153,11 +154,18 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const closeActions = useCallback(() => setActionsFor(null), [])
     const reactFromActions = useCallback(
         (emoji: string) => {
-            if (actionsMessage) react(actionsMessage.id, emoji)
+            if (actionsMessage && actions?.react) react(actionsMessage.id, emoji)
             setActionsFor(null)
         },
-        [actionsMessage, react]
+        [actionsMessage, actions, react]
     )
+    const copyFromActions = useCallback(() => {
+        setActionsFor(null)
+        if (!actionsMessage || !actions?.copy) return
+        setStringAsync(actionsMessage.content)
+            .then(() => AccessibilityInfo.announceForAccessibility("Copied"))
+            .catch((error: unknown) => warnE2ee(`copying ${actionsMessage.id}`, error))
+    }, [actionsMessage, actions])
 
     const focusComposer = useCallback((delay: number) => {
         clearTimeout(focusTimer.current)
@@ -169,11 +177,11 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
             const message = getConversationCache()
                 .snapshot(conversationId)
                 ?.messages.find((m) => m.id === messageId)
-            if (!message || !mayReact(message)) return false
+            if (!message || !actionsOf(message).reply) return false
             setReplyingTo(replyTarget(message))
             return true
         },
-        [conversationId, mayReact]
+        [conversationId, actionsOf]
     )
     const startReply = useCallback(
         (messageId: string) => {
@@ -242,12 +250,19 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         inputRef,
         send,
         retry,
-        mayReact,
+        actionsOf,
         react,
-        actions: actionsMessage && { messageId: actionsMessage.id, reactions: quickReactions(actionsMessage.reactions) },
+        actions: actionsMessage &&
+            actions && {
+                messageId: actionsMessage.id,
+                reactions: actions.react ? quickReactions(actionsMessage.reactions) : null,
+                reply: actions.reply,
+                copy: actions.copy,
+            },
         openActions,
         closeActions,
         reactFromActions,
+        copyFromActions,
         reply: replyingTo && { author: replyingTo.to.author, excerpt: replyingTo.excerpt },
         startReply,
         cancelReply,

@@ -1,5 +1,5 @@
 import { noticePreview } from "@pinai/domain/models/message-notice"
-import type { MessageReaction } from "@pinai/domain/models/reaction"
+import { mayReactTo, type MessageReaction } from "@pinai/domain/models/reaction"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
 import type { SendIntent } from "@pinai/domain/usecases/dm/send-message.usecase"
 
@@ -34,4 +34,28 @@ export function replyTarget(
         to: { id: message.id, author: message.author, content: message.content },
         excerpt: noticePreview(message) ?? message.content,
     }
+}
+
+/** What a message's sheet offers: the emojis and Reply where the user can write, Copy text on any text. */
+export interface MessageActions {
+    react: boolean
+    reply: boolean
+    copy: boolean
+}
+
+export function messageActions(
+    message: Pick<CachedTimelineMessage, "status" | "undecrypted" | "content">,
+    { canWrite }: { canWrite: boolean }
+): MessageActions {
+    const interact = canWrite && mayReactTo(message)
+    return {
+        react: interact,
+        reply: interact,
+        copy: !message.undecrypted && message.content.trim() !== "",
+    }
+}
+
+/** Whether a long press opens the sheet at all. */
+export function offersActions(actions: MessageActions): boolean {
+    return actions.react || actions.reply || actions.copy
 }
