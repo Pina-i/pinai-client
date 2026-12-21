@@ -156,6 +156,15 @@ describe("reactUseCase", () => {
         expect(reactions()).toEqual([])
     })
 
+    it("encrypts nothing and shows nothing without a session", async () => {
+        const { deps, reactions } = harness()
+
+        expect(await reactUseCase(THUMBS, { ...DM, session: null }, deps)).toBe("unsent")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(reactions()).toEqual([])
+    })
+
     it("does nothing for a message the conversation doesn't hold", async () => {
         const { deps, timeline } = harness([])
 

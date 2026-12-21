@@ -50,6 +50,9 @@ export async function reactUseCase<M extends CachedTimelineMessage>(
     deps: ReactDeps<M>,
 ): Promise<ReactionOutcome> {
     const { conversationId, messageId, emoji } = reaction
+    const { route, session } = context
+    // Never encrypted without a way to send it: a ciphertext not sent leaves the members' MLS counters behind for good.
+    if (!route || !session) return "unsent"
     const held = (await deps.cache.read(conversationId)).messages.find((m) => m.id === messageId)
     if (!held) return "unsent"
     const op = held.reactions?.find((r) => r.emoji === emoji)?.reacted ? "remove" : "add"
@@ -61,13 +64,6 @@ export async function reactUseCase<M extends CachedTimelineMessage>(
         op: change,
     })
     await fold(deps.cache, conversationId, application(op))
-    const { route, session } = context
-    if (!session) return "unsent"
-    // Never encrypted without a route: a ciphertext not sent leaves the members' MLS counters behind for good.
-    if (!route) {
-        await fold(deps.cache, conversationId, application(inverse(op)))
-        return "unsent"
-    }
 
     const message: ApplicationMessage<ReactionBody> = {
         version: 1,

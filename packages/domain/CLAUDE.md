@@ -1032,8 +1032,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 ### usecases/dm/react.usecase.ts
 - `reactUseCase` — the user's reaction with an emoji, added or taken back by the held message's own `reacted`:
   folded at once under a local id (`newId`), encrypted, sent by its route (`ReactionRoute`: a group's to the group,
-  never a member's 1:1), archived under the IdP's row. A failure folds the inverse under a fresh id. Never encrypted
-  without a route: a ciphertext not sent leaves the members' MLS counters behind.
+  never a member's 1:1), archived under the IdP's row. A failure folds the inverse under a fresh id. Without a route
+  or a session nothing is shown nor encrypted (`unsent`): a ciphertext not sent leaves the members' MLS counters behind.
 
 ### usecases/dm/edit-message.usecase.ts
 - `editMessageUseCase` — the user's own message (`isOwnMessage`) edited: the trimmed text shown at once, marked
