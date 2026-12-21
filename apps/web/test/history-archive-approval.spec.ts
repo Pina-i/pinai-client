@@ -296,7 +296,7 @@ describe("each path that saves: nothing before the device's own approval, then w
         expect(idp.uploads).toEqual([{ generation: 2, ids: [id(1)] }])
     })
 
-    it("a start over whose approval didn't go, then a reload: the next page load's check approves it; what waited in the page before is gone with it", async () => {
+    it("a start over whose approval didn't go, then a reload: the next page load's check approves it; what waited in the page before goes with the next page's", async () => {
         const { idp } = await account()
         const phone = historyDevice(idp, "phone")
         vi.spyOn(phone.deps.deviceDirectoryPort, "approveByPassphrase").mockRejectedValueOnce(offline())
@@ -312,7 +312,7 @@ describe("each path that saves: nothing before the device's own approval, then w
         expect(await checkHistoryKeyUseCase(reloaded.deps)(IDP, reloaded.token, ACTOR)).toEqual({ kind: "holds", generation: 2, settled: true })
         queue(reloaded, [2])
         await flush(reloaded)
-        expect(idp.uploads).toEqual([{ generation: 2, ids: [id(2)] }])
+        expect(idp.uploads).toEqual([{ generation: 2, ids: [id(1), id(2)] }])
     })
 
     it("a replacement (§ 6.12): the queue saves nothing under the new words before they approved the device", async () => {

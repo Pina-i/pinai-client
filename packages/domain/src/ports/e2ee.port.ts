@@ -376,8 +376,9 @@ export interface IE2eePort {
 
     /**
      * Queue an entry for the history archive: a message this device sent or read. An id is queued
-     * once per page load; a no-op when the archive is unwired. Entries wait unsealed while the
-     * history key is unchecked or held — at most `ARCHIVE_BUFFER_LIMIT`, the oldest dropped —,
+     * once per page load; a no-op when the archive is unwired. Entries wait, kept across restarts
+     * under the device key, while the history key is unchecked or held — at most
+     * `ARCHIVE_BUFFER_LIMIT`, the oldest dropped —,
      * and go out sealed under the generation held, their ids bound as associated data, only once
      * the device is approved under it (`savesToArchive`). Refused with `approval_required`, they
      * wait again until the next check of the key or {@link IE2eePort.approvalLanded}.
@@ -386,6 +387,12 @@ export interface IE2eePort {
 
     /** An edit, under the id its MLS ciphertext gives (`editEntryId`): archived once, wherever met. */
     bufferEditForArchive(conversationId: ConversationId, editCiphertext: Uint8Array, entry: ArchiveEnvelope): void
+
+    /**
+     * Settles once what was queued so far is written to the device's storage (or failed to): a
+     * process that may be killed next waits for it. Uploads nothing.
+     */
+    archiveBufferKept(): Promise<void>
 
     /**
      * History-archive upload lifecycle — the auth layout starts/stops these. The access token is

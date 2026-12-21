@@ -139,7 +139,7 @@ import { openKeyShare, sealKeyShare } from "./key-share"
 import { openPushedMessage } from "./push-message"
 import type { CommitView, IKeyDirectoryPort } from "@pinai/domain/ports/key-directory.port"
 import type { CommitOutput, ExternalJoinOutput, IMlsEngine, ProcessOutcome } from "@pinai/domain/ports/mls-engine.port"
-import type { DeviceAttestation, E2eeStorage, KeptPassphrase, RestoreDue } from "./sealed-storage"
+import type { ArchiveWaiting, DeviceAttestation, E2eeStorage, KeptPassphrase, RestoreDue } from "./sealed-storage"
 
 /** Renew the Device Root Key attestation silently when within this window of expiry. */
 const ATTESTATION_RENEWAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
@@ -824,13 +824,15 @@ export class E2eeAdapter implements IE2eePort {
 
     // ─── The history key and its archive ──────────────────────────────
 
-    private archiveBuffer: Array<{
-        conversationId: ConversationId
-        entryId: string
-        plaintext: Uint8Array
-    }> = []
+    private archiveBuffer: ArchiveWaiting[] = []
     // A sent message is queued by the send's answer and by its echo, whichever comes first.
     private archivedIds = new Set<string>()
+    // The buffer's durable copy: a pushed message decrypted by a task the system then kills has no other.
+    private waitingChange: { add: Map<string, ArchiveWaiting>; remove: Set<string>; wipes: number } | null = null
+    private waitingTurn: Promise<void> = Promise.resolve()
+    private waitingScheduled = false
+    private waitingLoaded: Promise<void> | null = null
+    private wipes = 0
     private flushing: Promise<void> | null = null
     private flushTimer: ReturnType<typeof setInterval> | null = null
     private flushIdpUrl: string | null = null
@@ -858,7 +860,9 @@ export class E2eeAdapter implements IE2eePort {
         if (!buffersForArchive(this.holding.standing) || this.archivedIds.has(entryId)) return
         this.archivedIds.add(entryId)
         const plaintext = new TextEncoder().encode(encodeArchiveEnvelope(entry))
-        this.archiveBuffer.push({ conversationId, entryId, plaintext })
+        const waiting = { conversationId, entryId, plaintext }
+        this.archiveBuffer.push(waiting)
+        this.keepWaiting([waiting], [])
         this.boundArchiveBuffer()
         if (this.archiveBuffer.length >= 10) void this.flushArchiveNow()
     }
@@ -871,11 +875,79 @@ export class E2eeAdapter implements IE2eePort {
         const over = this.archiveBuffer.length - ARCHIVE_BUFFER_LIMIT
         if (over <= 0) return
         // A dropped entry may be met again — a history load, the next decrypt — and queued then.
-        for (const dropped of this.archiveBuffer.splice(0, over)) this.archivedIds.delete(dropped.entryId)
+        const dropped = this.archiveBuffer.splice(0, over).map((e) => e.entryId)
+        for (const id of dropped) this.archivedIds.delete(id)
+        this.keepWaiting([], dropped)
         if (this.bufferDropWarned) return
         this.bufferDropWarned = true
         // eslint-disable-next-line no-console
         console.warn(`[history-archive] over ${ARCHIVE_BUFFER_LIMIT} entries wait for the archive; the oldest dropped`)
+    }
+
+    archiveBufferKept(): Promise<void> {
+        return this.waitingTurn
+    }
+
+    /** Mirrors a change of the buffer into its row; writes go one at a time, changes waiting meanwhile coalesced. */
+    private keepWaiting(add: readonly ArchiveWaiting[], remove: readonly string[]): void {
+        if (!this.historyArchive || !this.historyCrypto || (add.length === 0 && remove.length === 0)) return
+        const change = (this.waitingChange ??= { add: new Map(), remove: new Set(), wipes: this.wipes })
+        for (const id of remove) {
+            change.add.delete(id)
+            change.remove.add(id)
+        }
+        for (const entry of add) {
+            change.remove.delete(entry.entryId)
+            change.add.set(entry.entryId, entry)
+        }
+        if (this.waitingScheduled) return
+        this.waitingScheduled = true
+        this.waitingTurn = this.waitingTurn.then(() => this.writeWaiting())
+    }
+
+    private async writeWaiting(): Promise<void> {
+        this.waitingScheduled = false
+        const change = this.waitingChange
+        this.waitingChange = null
+        if (!change || change.wipes !== this.wipes) return
+        try {
+            await this.storage.changeArchiveWaiting({ add: [...change.add.values()], remove: [...change.remove] })
+        } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn("[history-archive] keeping the waiting entries failed; they wait in memory only", e)
+        }
+    }
+
+    /** The entries a run before left waiting, ahead of this run's; read once, in the writes' turn. */
+    private loadWaiting(): Promise<void> {
+        if (!this.historyArchive || !this.historyCrypto) return Promise.resolve()
+        if (!this.waitingLoaded) {
+            const loading = this.waitingTurn.then(() => this.mergeWaiting(this.wipes))
+            this.waitingTurn = loading.then(
+                () => undefined,
+                () => undefined,
+            )
+            const loaded: Promise<void> = loading.catch((e: unknown) => {
+                if (this.waitingLoaded === loaded) this.waitingLoaded = null
+                // eslint-disable-next-line no-console
+                console.warn("[history-archive] reading the waiting entries failed; tried again later", e)
+            })
+            this.waitingLoaded = loaded
+        }
+        return this.waitingLoaded
+    }
+
+    private async mergeWaiting(wipes: number): Promise<void> {
+        const kept = await this.storage.loadArchiveWaiting()
+        if (wipes !== this.wipes || kept.length === 0) return
+        if (!buffersForArchive(this.holding.standing)) {
+            this.keepWaiting([], kept.map((e) => e.entryId))
+            return
+        }
+        const fresh = kept.filter((e) => !this.archivedIds.has(e.entryId))
+        for (const e of fresh) this.archivedIds.add(e.entryId)
+        this.archiveBuffer = [...fresh, ...this.archiveBuffer]
+        this.boundArchiveBuffer()
     }
 
     startFlushing(idpUrl: string, accessToken: () => string | null): void {
@@ -1165,7 +1237,10 @@ export class E2eeAdapter implements IE2eePort {
         this.checkedOnce = true
         if (!actsOnApproval(standing)) this.withdrawUnapproved()
         this.retireVerdict()
-        if (!buffersForArchive(standing)) this.archiveBuffer = []
+        if (!buffersForArchive(standing)) {
+            this.keepWaiting([], this.archiveBuffer.map((e) => e.entryId))
+            this.archiveBuffer = []
+        }
         if (standing.kind === "holds") {
             this.reset = null
             this.withdraw((event) => event.kind === "share-refused")
@@ -1239,6 +1314,7 @@ export class E2eeAdapter implements IE2eePort {
 
     // On stale_history_key the key is read again and the batch sent again once; a second stale waits for the next flush.
     private async drainArchive(): Promise<void> {
+        await this.loadWaiting()
         let staleOnce = false
         while (this.archiveBuffer.length > 0) {
             const idpUrl = this.flushIdpUrl
@@ -1253,6 +1329,7 @@ export class E2eeAdapter implements IE2eePort {
             const signals = this.approvalSignals
             try {
                 await this.uploadSealed(idpUrl, accessToken, holding.key, batch)
+                this.keepWaiting([], batch.map((e) => e.entryId))
             } catch (err) {
                 if (isApprovalRequired(err)) {
                     this.archiveBuffer.unshift(...batch)
@@ -1274,6 +1351,7 @@ export class E2eeAdapter implements IE2eePort {
                 if (refusedForGood(err)) {
                     // eslint-disable-next-line no-console
                     console.warn("[history-archive] the IdP refused a batch; dropping it", err)
+                    this.keepWaiting([], batch.map((e) => e.entryId))
                     continue
                 }
                 // eslint-disable-next-line no-console
@@ -1300,14 +1378,14 @@ export class E2eeAdapter implements IE2eePort {
         idpUrl: string,
         accessToken: string,
         held: HeldKey,
-        batch: Array<{ conversationId: ConversationId; entryId: string; plaintext: Uint8Array }>,
+        batch: ArchiveWaiting[],
     ): Promise<void> {
         await this.archive().uploadBatch(idpUrl, accessToken, held.generation, await this.sealEntries(held, batch))
     }
 
     private sealEntries(
         held: HeldKey,
-        batch: Array<{ conversationId: ConversationId; entryId: string; plaintext: Uint8Array }>,
+        batch: ArchiveWaiting[],
     ): Promise<ArchiveEntry[]> {
         const sealer = this.sealer()
         return Promise.all(
@@ -1349,6 +1427,7 @@ export class E2eeAdapter implements IE2eePort {
         }))
         const ids = new Set(batch.map((e) => e.entryId))
         // The flusher would seal its copies under this very key: this batch stands for them.
+        this.keepWaiting([], this.archiveBuffer.filter((e) => ids.has(e.entryId)).map((e) => e.entryId))
         this.archiveBuffer = this.archiveBuffer.filter((e) => !ids.has(e.entryId))
         for (const id of ids) this.archivedIds.add(id)
         return { generation, entries: await this.sealEntries(held, batch) }
@@ -1396,6 +1475,7 @@ export class E2eeAdapter implements IE2eePort {
             this.providerInitPromise = this.doProviderInit()
         }
         await this.providerInitPromise
+        void this.loadWaiting()
 
         if (!localActorUri) return
         if (this.identityBound && !(await this.approvalsMoved(localActorUri))) return
@@ -1562,6 +1642,10 @@ export class E2eeAdapter implements IE2eePort {
     }
 
     async wipeLocalDevice(): Promise<void> {
+        // Nothing waiting is written once the rows are gone: it would be a row of the device wiped.
+        this.wipes++
+        this.waitingChange = null
+        await this.waitingTurn
         try {
             await this.storage.clear()
         } catch (e) {
@@ -1584,6 +1668,7 @@ export class E2eeAdapter implements IE2eePort {
         this.derivations.clear()
         this.archiveBuffer = []
         this.archivedIds.clear()
+        this.waitingLoaded = null
         this.approvalAwaited = false
         this.reset = null
         this.trustEvents.clear()

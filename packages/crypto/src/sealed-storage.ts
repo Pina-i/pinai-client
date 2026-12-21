@@ -10,6 +10,7 @@ import {
     type KnownDevice,
     type PartnerApproval,
 } from "@pinai/domain/models/device-trust"
+import { bytesToBase64, decodeBase64 } from "@pinai/domain/lib/bytes"
 import type { ActorUri, DeviceId, IdentityKeypair, ConversationId } from "@pinai/domain/models/e2ee"
 import { parseAdmission, type Admission } from "@pinai/domain/models/admission"
 import {
@@ -60,6 +61,8 @@ const RESTORE_DUE = "restore_due"
 const REARCHIVE_DUE = "rearchive_due"
 /** The generation whose words a start over set and the user hasn't been shown past yet. */
 const NEW_WORDS = "new_words"
+/** The entries decrypted and waiting for the archive, by id: the only copy until they are uploaded. */
+const ARCHIVE_WAITING = "archive_waiting"
 /**
  * `device_trust`, beside the attestation: a store of its own would take an IndexedDB upgrade. One
  * row a part, so an unreadable one loses no other, and a new part is a new row.
@@ -175,6 +178,13 @@ export interface RestoreDue {
     appliedAt: string | null
 }
 
+/** An entry waiting for the history archive: its plaintext, sealed only under the device key. */
+export interface ArchiveWaiting {
+    conversationId: ConversationId
+    entryId: string
+    plaintext: Uint8Array
+}
+
 export interface E2eeStorage {
     /** Returns the device's UUID, generating + persisting on first call. */
     getOrCreateDeviceId(): Promise<DeviceId>
@@ -217,6 +227,12 @@ export interface E2eeStorage {
     saveNewWordsGeneration(generation: number): Promise<void>
     loadNewWordsGeneration(): Promise<number | null>
     clearNewWordsGeneration(): Promise<void>
+    /**
+     * The archive's waiting entries, oldest first. A change reads the row again just before writing
+     * it and adds or removes only the ids it names, so what another tab changed meanwhile stays.
+     */
+    loadArchiveWaiting(): Promise<ArchiveWaiting[]>
+    changeArchiveWaiting(change: { add: readonly ArchiveWaiting[]; remove: readonly string[] }): Promise<void>
     /**
      * What the device keeps of the account's devices (`identity-provider/specs/e2ee.md § 3.9`). Read
      * as the history key's rows are: a row that won't open or parse is set aside, reads as empty,
@@ -394,6 +410,21 @@ export class SealedStorage implements E2eeStorage {
         await this.kv.delete(RECOVERY_PASSPHRASE, NEW_WORDS)
     }
 
+    async loadArchiveWaiting(): Promise<ArchiveWaiting[]> {
+        return (await this.openOrSetAside(RECOVERY_PASSPHRASE, ARCHIVE_WAITING, archiveWaitingFromJson)) ?? []
+    }
+
+    async changeArchiveWaiting(change: { add: readonly ArchiveWaiting[]; remove: readonly string[] }): Promise<void> {
+        const gone = new Set([...change.remove, ...change.add.map((e) => e.entryId)])
+        const held = await this.loadArchiveWaiting()
+        const entries = [...held.filter((e) => !gone.has(e.entryId)), ...change.add]
+        if (entries.length === 0) {
+            if (held.length > 0) await this.kv.delete(RECOVERY_PASSPHRASE, ARCHIVE_WAITING)
+            return
+        }
+        await this.seal(RECOVERY_PASSPHRASE, { entries: entries.map(archiveWaitingToJson) }, ARCHIVE_WAITING)
+    }
+
     async loadDeviceTrust(): Promise<{ trust: DeviceTrust; unreadable: DeviceTrustRow[] }> {
         const trust = emptyDeviceTrust()
         const unreadable: DeviceTrustRow[] = []
@@ -488,6 +519,21 @@ export class SealedStorage implements E2eeStorage {
 function generationFromJson(value: unknown): number | null {
     const generation = isRow(value) ? value.generation : undefined
     return isGeneration(generation) ? generation : null
+}
+
+function archiveWaitingToJson(entry: ArchiveWaiting): object {
+    return { conversation_id: entry.conversationId, id: entry.entryId, plaintext: bytesToBase64(entry.plaintext) }
+}
+
+function archiveWaitingFromJson(value: unknown): ArchiveWaiting[] | null {
+    if (!isRow(value) || !Array.isArray(value.entries)) return null
+    const entries: ArchiveWaiting[] = []
+    for (const row of value.entries as unknown[]) {
+        const plaintext = isRow(row) ? decodeBase64(row.plaintext) : null
+        if (!isRow(row) || typeof row.conversation_id !== "string" || typeof row.id !== "string" || !plaintext) return null
+        entries.push({ conversationId: row.conversation_id as ConversationId, entryId: row.id, plaintext })
+    }
+    return entries
 }
 
 function keptToJson(kept: KeptPassphrase): object {

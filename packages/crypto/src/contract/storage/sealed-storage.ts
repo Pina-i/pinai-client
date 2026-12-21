@@ -1,7 +1,7 @@
 /** `SealedStorage` over the real adapters: every row sealed, read back as saved, per account. */
 
 import { alike, check, fromUtf8, refused } from "@pinai/domain/lib/contract"
-import { ATTESTATION, BEFORE, bytes, KEPT, KEYPAIR, NO_TRUST, PARTNER, PARTNER_APPROVAL, PENDING, PHONE, SNAPSHOT, TABLET, WORDS } from "./fixtures"
+import { ATTESTATION, BEFORE, bytes, KEPT, KEYPAIR, NO_TRUST, PARTNER, PARTNER_APPROVAL, PENDING, PHONE, SNAPSHOT, TABLET, WAITING, WORDS } from "./fixtures"
 import { ALICE, inWorld, PIERRE, sealed, type StorageScenario } from "./world"
 
 const UUID = /^[0-9a-f-]{36}$/
@@ -181,6 +181,40 @@ export const SEALED_STORAGE_SCENARIOS: readonly StorageScenario[] = [
             }),
     },
     {
+        name: "keeps the archive's waiting entries by id, another instance's changes with them",
+        run: (make) =>
+            inWorld(make, async (world) => {
+                const storage = sealed(world)
+                const other = sealed(world)
+                const { kv } = world.open(ALICE)
+                const [first, second, third] = WAITING
+                check(alike(await storage.loadArchiveWaiting(), []), "a fresh store has nothing waiting")
+
+                await storage.changeArchiveWaiting({ add: [first, second], remove: [] })
+                await other.changeArchiveWaiting({ add: [third], remove: [first.entryId] })
+                await storage.changeArchiveWaiting({ add: [], remove: [second.entryId] })
+                check(alike(await sealed(world).loadArchiveWaiting(), [third]), "each change adds or removes only the ids it names")
+
+                await other.changeArchiveWaiting({ add: [], remove: [third.entryId] })
+                check((await kv.get("recovery_passphrase", "archive_waiting")) === undefined, "nothing waiting leaves no row")
+            }),
+    },
+    {
+        name: "sets aside a row of waiting entries it can't read, and starts a new one at the next change",
+        run: (make) =>
+            inWorld(make, async (world) => {
+                const storage = sealed(world)
+                const { kv } = world.open(ALICE)
+                await storage["seal"]("recovery_passphrase", { entries: [{ id: "x", conversation_id: "c" }] }, "archive_waiting")
+                check(alike(await storage.loadArchiveWaiting(), []), "a row it can't parse gives nothing waiting")
+                check((await kv.get("recovery_passphrase", "archive_waiting")) === undefined, "a row it can't parse is moved aside")
+
+                await kv.put("recovery_passphrase", "archive_waiting", bytes(43, 64))
+                await storage.changeArchiveWaiting({ add: [WAITING[0]], remove: [] })
+                check(alike(await storage.loadArchiveWaiting(), [WAITING[0]]), "a change over bytes no key opens keeps its own entry")
+            }),
+    },
+    {
         name: "round-trips the bound actor, replaces a row saved again, and starts with nothing",
         run: (make) =>
             inWorld(make, async (world) => {
@@ -239,6 +273,7 @@ export const SEALED_STORAGE_SCENARIOS: readonly StorageScenario[] = [
                 await storage.saveDeviceAttestation(ATTESTATION)
                 await storage.saveKeptPassphrase(KEPT)
                 await storage.addToDeviceTrust({ revoked: ["watch"] })
+                await storage.changeArchiveWaiting({ add: WAITING, remove: [] })
                 const before = await world.open(ALICE).deviceKey.seal(bytes(5))
 
                 await storage.clear()
@@ -249,6 +284,7 @@ export const SEALED_STORAGE_SCENARIOS: readonly StorageScenario[] = [
                 check((await later.loadMlsSnapshot()) === null, "no MLS snapshot is left")
                 check((await later.loadDeviceAttestation()) === null, "no attestation is left")
                 check((await later.loadKeptPassphrase()) === null, "no words are left")
+                check(alike(await later.loadArchiveWaiting(), []), "nothing is left waiting for the archive")
                 check((await later.getOrCreateDeviceId()) !== deviceId, "a new device id is minted")
                 await refused(() => world.open(ALICE).deviceKey.open(before), "a seal from before the clear")
             }),

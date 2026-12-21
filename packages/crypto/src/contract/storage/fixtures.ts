@@ -2,7 +2,7 @@
 
 import type { DeviceTrust } from "@pinai/domain/models/device-trust"
 import type { ConversationId, IdentityKeypair } from "@pinai/domain/models/e2ee"
-import type { DeviceAttestation, KeptPassphrase, MlsSnapshot, PendingPassphrase } from "../../sealed-storage"
+import type { ArchiveWaiting, DeviceAttestation, KeptPassphrase, MlsSnapshot, PendingPassphrase } from "../../sealed-storage"
 
 export function bytes(seed: number, length = 32): Uint8Array {
     const out = new Uint8Array(length)
@@ -28,6 +28,12 @@ export const SNAPSHOT: MlsSnapshot = {
     provider_state: bytes(9, 128),
     known_group_ids: ["11112222-3333-4444-5555-666677778888" as ConversationId],
 }
+
+export const WAITING: readonly ArchiveWaiting[] = [1, 2, 3].map((n) => ({
+    conversationId: "11112222-3333-4444-5555-666677778888" as ConversationId,
+    entryId: `00000000-0000-4000-8000-00000000000${n}`,
+    plaintext: bytes(20 + n, 48),
+}))
 
 export const ATTESTATION: DeviceAttestation = {
     drk_public: bytes(10),
