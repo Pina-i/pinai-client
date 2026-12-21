@@ -1,20 +1,25 @@
-import { Copy, type LucideIcon, Pencil, Reply } from "lucide-react-native"
-import { Pressable, Text, View } from "react-native"
+import { ChevronLeft, Copy, type LucideIcon, Pencil, Plus, Reply } from "lucide-react-native"
+import { useEffect, useState } from "react"
+import { Keyboard, Pressable, Text, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Group, GroupRow } from "@/presentation/molecules/group/group"
+import { EmojiPicker } from "@/presentation/organisms/emoji-picker/emoji-picker"
 import type { QuickReaction } from "./message-actions"
 
 interface MessageActionsSheetProps {
     /** Absent where the user can't react. */
     reactions: QuickReaction[] | null
     onReact: (emoji: string) => void
+    /** The full picker, in the sheet's place. */
+    onMoreEmojis: () => void
     onReply?: () => void
     onEdit?: () => void
     onCopy?: () => void
 }
 
 /** What a long press on a message offers: the quick reactions on top, then what to do with it. Its parent `Sheet` holds it. */
-export function MessageActionsSheet({ reactions, onReact, onReply, onEdit, onCopy }: MessageActionsSheetProps) {
+export function MessageActionsSheet({ reactions, onReact, onMoreEmojis, onReply, onEdit, onCopy }: MessageActionsSheetProps) {
+    const { theme } = useUnistyles()
     return (
         <View style={styles.content}>
             {reactions && (
@@ -31,6 +36,18 @@ export function MessageActionsSheet({ reactions, onReact, onReply, onEdit, onCop
                             <Text style={styles.emoji}>{emoji}</Text>
                         </Pressable>
                     ))}
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="More emojis"
+                        onPress={onMoreEmojis}
+                        style={({ pressed }) => [styles.reaction, pressed && styles.pressed]}
+                    >
+                        <Plus
+                            size={22}
+                            color={theme.colors.mutedForeground}
+                            strokeWidth={1.9}
+                        />
+                    </Pressable>
                 </View>
             )}
             <Group>
@@ -60,6 +77,64 @@ export function MessageActionsSheet({ reactions, onReact, onReply, onEdit, onCop
     )
 }
 
+interface MessageEmojiPickerProps {
+    /** The user's own reactions on the message, marked. */
+    chosen: readonly string[]
+    onPick: (emoji: string) => void
+    onBack: () => void
+}
+
+/** The sheet's full picker, back to the actions on its arrow. */
+export function MessageEmojiPicker({ chosen, onPick, onBack }: MessageEmojiPickerProps) {
+    const { theme } = useUnistyles()
+    const keyboard = useKeyboardHeight()
+    return (
+        <View style={styles.picker}>
+            <View style={styles.pickerHead}>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to message actions"
+                    onPress={onBack}
+                    style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+                >
+                    <ChevronLeft
+                        size={22}
+                        color={theme.colors.mutedForeground}
+                        strokeWidth={1.9}
+                    />
+                </Pressable>
+                <Text
+                    accessibilityRole="header"
+                    style={styles.pickerTitle}
+                >
+                    React
+                </Text>
+            </View>
+            <EmojiPicker
+                chosen={chosen}
+                onPick={onPick}
+            />
+            <View style={styles.keyboardSpace(keyboard)} />
+        </View>
+    )
+}
+
+// The sheet's `Modal` is its own window, edge to edge: Android resizes nothing and Reanimated's keyboard follows the
+// activity's window only. Where the keyboard's events reach it, the grid ends above the keyboard; else dragging the
+// grid dismisses it.
+function useKeyboardHeight(): number {
+    const [height, setHeight] = useState(0)
+    useEffect(() => {
+        const shown = Keyboard.addListener("keyboardDidShow", (event) => setHeight(event.endCoordinates.height))
+        const hidden = Keyboard.addListener("keyboardDidHide", () => setHeight(0))
+        return () => {
+            shown.remove()
+            hidden.remove()
+        }
+    }, [])
+    return height
+}
+
 function ActionRow({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
     const { theme } = useUnistyles()
     return (
@@ -77,11 +152,36 @@ function ActionRow({ icon: Icon, label, onPress }: { icon: LucideIcon; label: st
     )
 }
 
-const styles = StyleSheet.create((theme) => ({
+const styles = StyleSheet.create((theme, rt) => ({
     content: { gap: 14 },
+    picker: {
+        height: rt.screen.height * 0.7,
+        flexShrink: 1,
+        gap: 8,
+    },
+    pickerHead: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        marginLeft: -10,
+    },
+    back: {
+        width: 44,
+        height: 44,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 22,
+    },
+    keyboardSpace: (height: number) => ({ height }),
+    pickerTitle: {
+        fontFamily: "DM Sans",
+        fontSize: 16,
+        fontWeight: "600",
+        color: theme.colors.foreground,
+    },
     reactions: {
         flexDirection: "row",
-        gap: 6,
+        gap: 4,
     },
     reaction: {
         flex: 1,

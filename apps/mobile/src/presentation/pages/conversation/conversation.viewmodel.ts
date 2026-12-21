@@ -21,7 +21,7 @@ import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
 import { useAppStore } from "@/store/store"
 import { composerReducer, EMPTY_COMPOSER } from "./composer-state"
-import { messageActions, offersActions, quickReactions, replyTarget } from "./message-actions"
+import { messageActions, offersActions, ownReactions, quickReactions, replyTarget } from "./message-actions"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
@@ -46,6 +46,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const { draft, replyingTo } = composer
     const setDraft = useCallback((text: string) => dispatch({ type: "type", text }), [])
     const [actionsFor, setActionsFor] = useState<string | null>(null)
+    const [pickingEmoji, setPickingEmoji] = useState(false)
     const inputRef = useRef<TextInputInstance>(null)
     const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     useEffect(() => () => clearTimeout(focusTimer.current), [])
@@ -155,8 +156,10 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         return found?.kind === "message" && offersActions(actionsOf(found.message)) ? found.message : null
     }, [actionsFor, rows, actionsOf])
     const actions = useMemo(() => actionsMessage && actionsOf(actionsMessage), [actionsMessage, actionsOf])
+    const chosenEmojis = useMemo(() => (actionsMessage && actions?.react ? ownReactions(actionsMessage.reactions) : []), [actionsMessage, actions])
     const openActions = useCallback((messageId: string) => {
         Keyboard.dismiss()
+        setPickingEmoji(false)
         setActionsFor(messageId)
     }, [])
     const closeActions = useCallback(() => setActionsFor(null), [])
@@ -167,6 +170,11 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         },
         [actionsMessage, actions, react]
     )
+    const moreEmojis = useCallback(() => setPickingEmoji(true), [])
+    const backToActions = useCallback(() => {
+        Keyboard.dismiss()
+        setPickingEmoji(false)
+    }, [])
     const copyFromActions = useCallback(() => {
         setActionsFor(null)
         if (!actionsMessage || !actions?.copy) return
@@ -297,6 +305,8 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
             actions && {
                 messageId: actionsMessage.id,
                 reactions: actions.react ? quickReactions(actionsMessage.reactions) : null,
+                chosen: chosenEmojis,
+                pickingEmoji: pickingEmoji && actions.react,
                 reply: actions.reply,
                 edit: actions.edit,
                 copy: actions.copy,
@@ -304,6 +314,8 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         openActions,
         closeActions,
         reactFromActions,
+        moreEmojis,
+        backToActions,
         copyFromActions,
         reply: replyingTo && { author: replyingTo.to.author, excerpt: replyingTo.excerpt },
         editing: composer.editing &&

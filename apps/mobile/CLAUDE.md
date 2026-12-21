@@ -271,7 +271,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `molecules/sheet` wherever `messageActions` (`message-actions.ts`) offers something: the emojis, Reply and Edit where
   the user can write, Copy text on any text (`expo-clipboard`, "Copied" told to a screen reader) — a removed group or a
   send under way keeps Copy text alone. Reacting (the domain's `reactUseCase`, offered by `mayReactTo`): six quick
-  emojis, the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own.
+  emojis, the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own. Their "+"
+  ("More emojis") turns the same sheet into `organisms/emoji-picker` (70 % of the screen, an arrow back to the actions):
+  a pick reacts and closes. Inside the sheet's `Modal` Reanimated's keyboard reads nothing and Android resizes nothing:
+  RN's keyboard events, when they reach it, end the grid above the keyboard; dragging the grid dismisses it anyway.
   Replying, on the same messages: the sheet's Reply holds the message (`replyTarget`: id, text and author's name, as the
   web sends them) for the next send, shown above the composer by `composer-context-bar.tsx` ("Replying to <name>", the
   excerpt — `noticePreview`'s "📷 Photo" for a photo alone —, ✕), the field focused once the sheet's window is gone.
@@ -294,6 +297,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   again after its delay; another device's key sent where the gate says; a failure with "Try again". "Start
   using Pīna'i" once the words were shown or copied and "I've saved them somewhere safe" is on, then `/home`,
   whose gate decides. No "Settings › Devices" line under the words yet.
+- `organisms/emoji-picker` — every emoji (`emojibase-data`'s English compact set, through the domain's
+  `models/emoji-picker`; imported on first open, `emoji-set.ts`), `onPick(emoji)`, `chosen` marked: a search field, a
+  button per category jumping to it (the one in view marked), a virtualized grid of rows (`emoji-grid.ts`: 6–8 columns
+  of 44 dp at least, headings, fixed heights for `getItemLayout`), "No emoji found". Fills its parent.
 - `molecules/sheet` — a sheet from the bottom over a `Modal` (a question: the start over's confirmation, the password asked
   again); never for the words, which a `Modal`'s own window would leave capturable.
 - `molecules/words-card` — the 24 words in two numbered columns, blurred until "Show words" (a `filter` blur, which

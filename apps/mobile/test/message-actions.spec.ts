@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { messageActions, offersActions, QUICK_REACTIONS, quickReactions, replyTarget } from "../src/presentation/pages/conversation/message-actions"
+import {
+    messageActions,
+    offersActions,
+    ownReactions,
+    QUICK_REACTIONS,
+    quickReactions,
+    replyTarget,
+} from "../src/presentation/pages/conversation/message-actions"
 
 describe("quickReactions", () => {
     it("offers the six emojis, none marked on a message without reactions", () => {
@@ -17,6 +24,20 @@ describe("quickReactions", () => {
 
     it("keeps the heart's variation selector, as the web sends it", () => {
         expect(QUICK_REACTIONS[1]).toBe("\u2764\uFE0F")
+    })
+})
+
+describe("ownReactions", () => {
+    it("lists the emojis the user reacted with, the full picker's marks", () => {
+        expect(
+            ownReactions([
+                { emoji: "❤️", count: 2, reacted: true },
+                { emoji: "👍", count: 3, reacted: false },
+                { emoji: "🔥", count: 1, reacted: true },
+                { emoji: "🌺", count: 0, reacted: true },
+            ])
+        ).toEqual(["❤️", "🔥"])
+        expect(ownReactions(undefined)).toEqual([])
     })
 })
 

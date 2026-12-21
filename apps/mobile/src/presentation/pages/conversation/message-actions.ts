@@ -13,12 +13,15 @@ export interface QuickReaction {
     reacted: boolean
 }
 
+/** The emojis the user reacted with on the message. */
+export function ownReactions(reactions: readonly MessageReaction[] | undefined): string[] {
+    return (reactions ?? []).filter((reaction) => reaction.reacted && reaction.count > 0).map((reaction) => reaction.emoji)
+}
+
 /** The sheet's row of emojis, each marked when the user's own reaction is among the message's. */
 export function quickReactions(reactions: readonly MessageReaction[] | undefined): QuickReaction[] {
-    return QUICK_REACTIONS.map((emoji) => ({
-        emoji,
-        reacted: reactions?.some((reaction) => reaction.emoji === emoji && reaction.reacted && reaction.count > 0) ?? false,
-    }))
+    const own = ownReactions(reactions)
+    return QUICK_REACTIONS.map((emoji) => ({ emoji, reacted: own.includes(emoji) }))
 }
 
 export interface ReplyTarget {

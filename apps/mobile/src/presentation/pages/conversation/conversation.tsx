@@ -11,7 +11,7 @@ import { Composer } from "./composer"
 import { ComposerContextBar } from "./composer-context-bar"
 import { useConversationViewModel } from "./conversation.viewmodel"
 import { offersActions } from "./message-actions"
-import { MessageActionsSheet } from "./message-actions-sheet"
+import { MessageActionsSheet, MessageEmojiPicker } from "./message-actions-sheet"
 import { MessageRow } from "./message-row"
 import { DayLine, NoticeLine } from "./timeline-line"
 import type { TimelineRow } from "./timeline-rows"
@@ -200,17 +200,26 @@ export function ConversationPage({ conversationId }: { conversationId: string })
 
             <Sheet
                 visible={vm.actions !== null}
-                label="Message actions"
+                label={vm.actions?.pickingEmoji ? "React with an emoji" : "Message actions"}
                 onClose={vm.closeActions}
             >
-                {vm.actions && (
-                    <MessageActionsSheet
-                        reactions={vm.actions.reactions}
-                        onReact={vm.reactFromActions}
-                        onReply={vm.actions.reply ? vm.replyFromActions : undefined}
-                        onEdit={vm.actions.edit ? vm.editFromActions : undefined}
-                        onCopy={vm.actions.copy ? vm.copyFromActions : undefined}
+                {vm.actions?.pickingEmoji ? (
+                    <MessageEmojiPicker
+                        chosen={vm.actions.chosen}
+                        onPick={vm.reactFromActions}
+                        onBack={vm.backToActions}
                     />
+                ) : (
+                    vm.actions && (
+                        <MessageActionsSheet
+                            reactions={vm.actions.reactions}
+                            onReact={vm.reactFromActions}
+                            onMoreEmojis={vm.moreEmojis}
+                            onReply={vm.actions.reply ? vm.replyFromActions : undefined}
+                            onEdit={vm.actions.edit ? vm.editFromActions : undefined}
+                            onCopy={vm.actions.copy ? vm.copyFromActions : undefined}
+                        />
+                    )
                 )}
             </Sheet>
         </View>
