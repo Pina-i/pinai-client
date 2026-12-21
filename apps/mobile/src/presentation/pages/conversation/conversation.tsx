@@ -94,6 +94,7 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                                 onRetry={vm.retry}
                                 onActions={vm.mayReact(item.message) ? vm.openActions : undefined}
                                 onToggleReaction={vm.mayReact(item.message) ? vm.react : undefined}
+                                onReply={vm.mayReact(item.message) ? vm.startReply : undefined}
                             />
                         ) : item.kind === "day" ? (
                             <DayLine label={item.label} />
