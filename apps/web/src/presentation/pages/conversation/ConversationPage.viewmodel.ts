@@ -17,6 +17,7 @@ import { useDismissGroup } from "@/presentation/hooks/useDismissGroup"
 import { useReadOnReturn } from "@/presentation/hooks/use-read-on-return"
 import type { ActorUri, AttachmentBlobKey } from "@pinai/domain/models/e2ee"
 import type { SendRoute } from "@pinai/domain/usecases/dm/send-message.usecase"
+import { replyQuote } from "@pinai/domain/models/reply-quote"
 import type { MessageListHandle } from "@/presentation/organisms/MessageList/MessageList"
 import { attachmentCache } from "@/presentation/_libs/attachment-cache"
 import { latestImageKeys } from "@/presentation/_libs/attachments"
@@ -288,7 +289,7 @@ export function useConversationPageViewModel(name: string) {
     const handleReply = useCallback(
         (messageId: string) => {
             const msg = useAppStore.getState().dmMessages[conversationKey]?.find((m) => m.id === messageId)
-            if (msg) setReplyingTo({ id: msg.id, content: msg.content, author: msg.author })
+            if (msg) setReplyingTo(replyQuote(msg))
         },
         [conversationKey],
     )

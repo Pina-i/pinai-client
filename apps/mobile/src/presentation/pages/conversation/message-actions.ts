@@ -1,6 +1,6 @@
-import { noticePreview } from "@pinai/domain/models/message-notice"
 import { mayEdit } from "@pinai/domain/models/own-messages"
 import { mayReactTo, type MessageReaction } from "@pinai/domain/models/reaction"
+import { replyQuote } from "@pinai/domain/models/reply-quote"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
 import type { SendIntent } from "@pinai/domain/usecases/dm/send-message.usecase"
 
@@ -22,19 +22,17 @@ export function quickReactions(reactions: readonly MessageReaction[] | undefined
 }
 
 export interface ReplyTarget {
-    /** What the send carries, as the web builds it: the message's id, text and author's name. */
+    /** What the send carries: the message's id, author's name and quote. */
     to: NonNullable<SendIntent["replyTo"]>
-    /** The composer bar's line: the text, else what came with it ("📷 Photo"). */
+    /** The composer bar's line: the quote. */
     excerpt: string
 }
 
 export function replyTarget(
     message: Pick<CachedTimelineMessage, "id" | "author" | "content" | "undecrypted" | "attachments" | "attachmentKeys">
 ): ReplyTarget {
-    return {
-        to: { id: message.id, author: message.author, content: message.content },
-        excerpt: noticePreview(message) ?? message.content,
-    }
+    const to = replyQuote(message)
+    return { to, excerpt: to.content }
 }
 
 /** What a message's sheet offers: the emojis, Reply and Edit where the user can write, Copy text on any text. */

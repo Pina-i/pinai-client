@@ -1005,6 +1005,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   left) with a session only; then `receiveMessageUseCase`. What the notice says comes from what is held: `show: false`
   for a seal that didn't open, a reaction, the account's own; else the sender, the group's name (the push's, else
   `groupNameOf`) and `noticePreview` (`null` when not decrypted).
+- `replyQuote` (`models/reply-quote.ts`) — what a reply quotes of its message: `noticePreview`'s words, so a photo sent
+  alone is quoted "📷 Photo", never an empty quote.
 - `messageNotice` — "Bob" or "Bob · Hikers", the text, "📷 Photo" / "📷 3 photos" / "📎 plan.pdf" / "📎 2 files", "New
   message" for one not decrypted. `showsMessageNotice` — never in front, nor for a conversation muted on its own or by
   "mute all" (`notificationsAt`).

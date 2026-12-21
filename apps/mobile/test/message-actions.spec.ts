@@ -23,15 +23,15 @@ describe("quickReactions", () => {
 describe("replyTarget", () => {
     const message = { id: "m1", author: "Mere", content: "  See you at the marae  " }
 
-    it("carries the message's id, text and author as the send's replyTo", () => {
-        expect(replyTarget(message).to).toEqual({ id: "m1", author: "Mere", content: "  See you at the marae  " })
+    it("carries the message's id, author and quote as the send's replyTo", () => {
+        expect(replyTarget(message).to).toEqual({ id: "m1", author: "Mere", content: "See you at the marae" })
     })
 
     it("shows the text, trimmed, as the excerpt", () => {
         expect(replyTarget(message).excerpt).toBe("See you at the marae")
     })
 
-    it("names a photo sent alone, its text empty in the send as on the web", () => {
+    it("quotes a photo sent alone as a photo, in the send too", () => {
         const photo = {
             id: "m2",
             author: "Mere",
@@ -39,7 +39,7 @@ describe("replyTarget", () => {
             attachments: [{ id: "a1", mime_type: "application/octet-stream", byte_size: 10, original_filename: "encrypted" }],
             attachmentKeys: { a1: { mime_type: "image/jpeg" } },
         } as unknown as Parameters<typeof replyTarget>[0]
-        expect(replyTarget(photo)).toEqual({ to: { id: "m2", author: "Mere", content: "" }, excerpt: "📷 Photo" })
+        expect(replyTarget(photo)).toEqual({ to: { id: "m2", author: "Mere", content: "📷 Photo" }, excerpt: "📷 Photo" })
     })
 })
 
