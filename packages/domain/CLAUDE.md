@@ -930,6 +930,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   `receiveMessageUseCase` and the history load decrypt it like anyone's,
   and show nothing for one that doesn't decrypt (MLS never decrypts a
   device's own).
+- `isOwnMessage` — the user's own message by its author's address, never the display name another
+  person may share: what offers Edit, and what `editMessageUseCase` edits.
 
 ### models/received-message.ts
 - `receivedMessage(wire, app, source)` — the one builder for history rows

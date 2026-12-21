@@ -5,6 +5,7 @@ import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/reac
 import { getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import type { Message } from "@/lib/types"
 import { awaitsResend } from "@pinai/domain/models/dm"
+import { isOwnMessage } from "@pinai/domain/models/own-messages"
 import { conversationCache } from "@/presentation/_libs/conversation-cache"
 
 export function useMessageItemViewModel(
@@ -22,7 +23,7 @@ export function useMessageItemViewModel(
     const updateDmConversation = useAppStore((s) => s.updateDmConversation)
 
     const currentDisplayName = user?.display_name ?? user?.preferred_username ?? ""
-    const isOwn = message.author === currentDisplayName
+    const isOwn = isOwnMessage(message, user?.address)
 
     // ─── Edit state ───────────────────────────────────────────────────────────
 

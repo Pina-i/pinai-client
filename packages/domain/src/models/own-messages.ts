@@ -15,3 +15,8 @@ export function isHeldHere(
         (m) => m.id === ids.messageId || (!!ids.clientId && m.id === ids.clientId),
     )
 }
+
+/** Whether the user wrote a message: by their address, never their display name, which another person may share. */
+export function isOwnMessage(message: { authorAddress?: string }, myAddress: string | null | undefined): boolean {
+    return !!myAddress && message.authorAddress === myAddress
+}

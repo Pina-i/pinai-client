@@ -77,6 +77,15 @@ describe("editMessageUseCase", () => {
         )
     })
 
+    it("never edits someone else's message, even under the user's display name", async () => {
+        const { deps, held } = harness([message({ authorAddress: "alice@moana.social" })])
+
+        expect(await editMessageUseCase(edit("kia ora koutou"), CONTEXT, deps)).toBe("unchanged")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(held().content).toBe("kia ora")
+    })
+
     it("puts the text back when the send fails, and answers so", async () => {
         const { deps, held } = harness()
         deps.dm.editMessage.mockRejectedValue(new Error("500"))
