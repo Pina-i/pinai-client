@@ -987,7 +987,7 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 
 - **Decrypted once, whichever path**: a message held whole (not `undecrypted`, not `editOnly`) or a reaction applied is
   never decrypted again — its keys went with the first decrypt. `inConversationTurn` (`conversation-turn.usecase.ts`)
-  runs the receive, the history load's decrypts and an edit's tries one at a time per conversation over the same
+  runs the receive, the history load's decrypts, an edit's tries and a reaction's send one at a time per conversation over the same
   cache (a `WeakMap` keyed by it), so the socket and a phone's push bringing one message at once decrypt it once.
   `LiveMessage` (`models/received-message.ts`) — what a `new_dm` and a pushed message say outside the ciphertext;
   `liveMessageOf(row)` takes a history row through the same receive.
@@ -1032,7 +1032,9 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 ### usecases/dm/react.usecase.ts
 - `reactUseCase` — the user's reaction with an emoji, added or taken back by the held message's own `reacted`:
   folded at once under a local id (`newId`), encrypted, sent by its route (`ReactionRoute`: a group's to the group,
-  never a member's 1:1), archived under the IdP's row. A failure folds the inverse under a fresh id. Without a route
+  never a member's 1:1), the IdP's row id recorded in `appliedReactionIds` — so its echo is this device's own
+  (`isHeldHere`), never decrypted — and archived under it. Encrypt to record run in the conversation's turn: an echo
+  beating the send's answer waits for the id. A failure folds the inverse under a fresh id. Without a route
   or a session nothing is shown nor encrypted (`unsent`): a ciphertext not sent leaves the members' MLS counters behind.
 
 ### usecases/dm/edit-message.usecase.ts

@@ -10,8 +10,10 @@ import type { CachedTimelineMessage, ConversationTimeline, IConversationCache } 
 import type { IDmPort } from "@pinai/domain/ports/dm.port"
 import type { IGroupPort } from "@pinai/domain/ports/group.port"
 import { reactUseCase, type ReactContext } from "@pinai/domain/usecases/dm/react.usecase"
+import { receiveMessageUseCase } from "@pinai/domain/usecases/dm/receive-message.usecase"
 
 const ME = "alice@kauai.pinai"
+const ME_URI = "https://kauai.pinai/users/alice"
 const BOB = "bob@moana.social"
 const IDP = "https://kauai.pinai"
 const AT = "2026-11-27T10:00:00.000Z"
@@ -172,5 +174,44 @@ describe("reactUseCase", () => {
 
         expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
         expect(timeline().appliedReactionIds).toEqual({})
+    })
+
+    describe("its echo", () => {
+        const echo = {
+            message_id: "server-r1",
+            conversation_id: "c1",
+            kind: "group" as const,
+            sender_address: ME_URI,
+            sender_display_name: "Alice",
+            mls_ciphertext: btoa("ciphertext"),
+            created_at: STORED_AT,
+        }
+        const receiving = () => ({ decryptInbound: vi.fn(async () => null), bufferForArchive: vi.fn(), bufferEditForArchive: vi.fn() })
+
+        it("takes the IdP's echo of the user's reaction for this device's own, never decrypting it", async () => {
+            const { deps } = harness()
+            await reactUseCase(THUMBS, GROUP, deps)
+            const e2ee = receiving()
+
+            expect(await receiveMessageUseCase(echo, { myAddress: ME }, { e2ee, cache: deps.cache })).toEqual({ kind: "echo" })
+
+            expect(e2ee.decryptInbound).not.toHaveBeenCalled()
+        })
+
+        it("knows an echo that beats the send's answer", async () => {
+            const { deps } = harness()
+            let answer: (row: DirectMessage) => void = () => {}
+            deps.group.sendGroupMessage.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+            const reacting = reactUseCase(THUMBS, GROUP, deps)
+            await vi.waitFor(() => expect(deps.group.sendGroupMessage).toHaveBeenCalled())
+            const e2ee = receiving()
+
+            const arrival = receiveMessageUseCase(echo, { myAddress: ME }, { e2ee, cache: deps.cache })
+            answer(stored())
+            await reacting
+
+            expect(await arrival).toEqual({ kind: "echo" })
+            expect(e2ee.decryptInbound).not.toHaveBeenCalled()
+        })
     })
 })

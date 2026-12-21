@@ -7,6 +7,7 @@ import type { CachedTimelineMessage, IConversationCache } from "../../ports/conv
 import type { IDmPort } from "../../ports/dm.port"
 import type { IE2eePort } from "../../ports/e2ee.port"
 import type { IGroupPort } from "../../ports/group.port"
+import { inConversationTurn } from "./conversation-turn.usecase"
 
 /**
  * A reaction is one more MLS application message, so it takes the same transport as text: `POST /api/dm` would file
@@ -71,13 +72,20 @@ export async function reactUseCase<M extends CachedTimelineMessage>(
         body: { target_message_id: messageId, emoji, op },
     }
     try {
-        const ciphertext = await deps.e2ee.encryptOutbound(conversationId, message)
-        const stored = await send(route, conversationId, session, bytesBase64(ciphertext), deps)
-        deps.e2ee.bufferForArchive(
-            conversationId,
-            stored.id,
-            archivedReaction({ address: context.me.address, displayName: context.me.name }, stored.created_at, message.body),
-        )
+        // In the conversation's turn until the IdP's id is recorded: its echo, which can beat the answer, then waits
+        // and is known as this device's own (`isHeldHere`), never decrypted.
+        await inConversationTurn(deps.cache, conversationId, async () => {
+            const ciphertext = await deps.e2ee.encryptOutbound(conversationId, message)
+            const stored = await send(route, conversationId, session, bytesBase64(ciphertext), deps)
+            await deps.cache.update(conversationId, (t) =>
+                t.appliedReactionIds[stored.id] ? t : { ...t, appliedReactionIds: { ...t.appliedReactionIds, [stored.id]: true } },
+            )
+            deps.e2ee.bufferForArchive(
+                conversationId,
+                stored.id,
+                archivedReaction({ address: context.me.address, displayName: context.me.name }, stored.created_at, message.body),
+            )
+        })
         return "sent"
     } catch (error) {
         deps.report?.(error)
