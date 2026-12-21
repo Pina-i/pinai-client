@@ -960,6 +960,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   message is held: history decrypting a reaction the socket folded would count
   it twice, or — its keys gone — show it as an undecryptable row. The receive,
   load and restore use cases fold through `IConversationCache.update`.
+- `mayReactTo(message)` — a message held under the IdP's id and read here: never `sending`, `failed`,
+  `undelivered` or `undecrypted`. The phone offers its reactions by it.
 
 ### ports/conversation-cache.port.ts + usecases/dm/receive-message.usecase.ts
 - `IConversationCache<M>` — one conversation's timeline (`ConversationTimeline`: messages,

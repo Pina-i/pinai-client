@@ -1,3 +1,5 @@
+import type { Decryption, SendState } from "./dm"
+
 /** A reaction's effect on its message, known by the reaction's own message id. */
 export interface ReactionApplication {
     /** The reaction message's own id (the row in `direct_messages`). */
@@ -57,4 +59,12 @@ function withReaction(
         else reactions[at] = { ...reactions[at], count, reacted: reactedByMe ? false : reactions[at].reacted }
     }
     return reactions
+}
+
+/**
+ * Whether a message may take a reaction: one the IdP holds under its own id and this device read. Never a send under
+ * way or one that didn't arrive (its id may still be the client's), never a placeholder for a text not decrypted.
+ */
+export function mayReactTo(message: Pick<SendState, "status"> & Decryption): boolean {
+    return !message.undecrypted && (message.status === undefined || message.status === "sent")
 }
