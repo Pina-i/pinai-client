@@ -7,7 +7,15 @@ import { approvalBytes, sessionDeviceBytes } from "@pinai/crypto/canonical-bytes
 import { E2eeAdapter } from "@pinai/crypto/e2ee.adapter"
 import { HistoryArchiveAdapter } from "@pinai/crypto/history-archive.adapter"
 import { NobleIdentityAdapter } from "@pinai/crypto/identity.adapter"
-import type { DeviceAttestation, E2eeStorage, KeptPassphrase, MlsSnapshot, PendingPassphrase, RestoreDue } from "@pinai/crypto/sealed-storage"
+import type {
+    ArchiveWaiting,
+    DeviceAttestation,
+    E2eeStorage,
+    KeptPassphrase,
+    MlsSnapshot,
+    PendingPassphrase,
+    RestoreDue,
+} from "@pinai/crypto/sealed-storage"
 import { MlsAdapter } from "@pinai/mls/wasm.adapter"
 import type { Admission } from "@pinai/domain/models/admission"
 import { sessionIdOf } from "@pinai/domain/models/auth"
@@ -328,6 +336,8 @@ export class MemoryHistoryStorage {
     rearchiveDue: RearchiveDue | null = null
     newWords: number | null = null
     trust: DeviceTrust = emptyDeviceTrust()
+    /** The archive's waiting entries, as their row holds them. */
+    archiveWaiting: ArchiveWaiting[] = []
     /** Trust rows the next read finds unreadable, as a sealed row that won't open. */
     unreadable: DeviceTrustRow[] = []
     /** Where each write of words is noted; a device's is its IdP's, one timeline for both. */
@@ -413,6 +423,11 @@ export class MemoryHistoryStorage {
             loadNewWordsGeneration: async () => this.newWords,
             clearNewWordsGeneration: async () => {
                 this.newWords = null
+            },
+            loadArchiveWaiting: async () => structuredClone(this.archiveWaiting),
+            changeArchiveWaiting: async (change: { add: readonly ArchiveWaiting[]; remove: readonly string[] }) => {
+                const gone = new Set([...change.remove, ...change.add.map((e) => e.entryId)])
+                this.archiveWaiting = [...this.archiveWaiting.filter((e) => !gone.has(e.entryId)), ...structuredClone(change.add)]
             },
             loadDeviceTrust: async () => {
                 const unreadable = this.unreadable

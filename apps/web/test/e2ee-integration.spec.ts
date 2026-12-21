@@ -62,6 +62,7 @@ import type {
 import type { CommitOutput, IMlsEngine } from "@pinai/domain/ports/mls-engine.port"
 import { MlsAdapter } from "@pinai/mls/wasm.adapter"
 import type {
+    ArchiveWaiting,
     DeviceAttestation,
     E2eeStorage,
     KeptPassphrase,
@@ -414,6 +415,15 @@ class InMemoryE2eeStorage implements E2eeStorage {
     private boundActorUri: ActorUri | null = null
     private deviceAttestation: DeviceAttestation | null = null
     private trust: DeviceTrust = emptyDeviceTrust()
+    private archiveWaiting: ArchiveWaiting[] = []
+
+    async loadArchiveWaiting(): Promise<ArchiveWaiting[]> {
+        return structuredClone(this.archiveWaiting)
+    }
+    async changeArchiveWaiting(change: { add: readonly ArchiveWaiting[]; remove: readonly string[] }): Promise<void> {
+        const gone = new Set([...change.remove, ...change.add.map((e) => e.entryId)])
+        this.archiveWaiting = [...this.archiveWaiting.filter((e) => !gone.has(e.entryId)), ...structuredClone(change.add)]
+    }
 
     async getOrCreateDeviceId(): Promise<DeviceId> {
         if (!this.deviceId) this.deviceId = crypto.randomUUID()

@@ -57,6 +57,7 @@ async function receivePushedMessage(sealed: string): Promise<void> {
     )
     // Written before the task ends: a killed app's process may go with it.
     await cache.flush()
+    await getE2eePort().archiveBufferKept()
     if (!notice.show) return
     if (!showsMessageNotice(useAppStore.getState().notifications, notice.conversationId, appVisibility.visible(), Date.now())) return
     const { title, body } = messageNotice(notice)

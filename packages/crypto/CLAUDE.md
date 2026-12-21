@@ -59,7 +59,9 @@ Three collaborators could not come, and the shape of each is the mobile work:
   device was in at its last check, read when the IdP can't be reached;
   `newest_generation`: the newest generation seen; `restore_due`: the generation an archive
   restore is due under and when it was last applied (`applied_at`), kept until a later page load
-  confirms it. Read strictly — 24 words, a 16-byte salt, a
+  confirms it; `archive_waiting`: the entries waiting for the archive (conversation, id, plaintext),
+  oldest first — `changeArchiveWaiting` reads it again just before writing and adds or removes only
+  the ids it is given, so another tab's stay; nothing waiting, no row. Read strictly — 24 words, a 16-byte salt, a
   32-byte HAK; a row that won't open or parse is moved to
   `<key>:unreadable:<ISO time>:<random>`, never deleted; a device key that can't be
   loaded throws),
@@ -374,7 +376,14 @@ Three collaborators could not come, and the shape of each is the mobile work:
     together, and a flush clears them only when still the ones it used.
   - **Uploads** — entries wait unsealed while the standing is unchecked or
     holds (`ARCHIVE_BUFFER_LIMIT`, the oldest dropped), and are dropped out of
-    it; they go out under the generation held, each sealed with its ids as
+    it. Every change of the queue — an entry queued, uploaded, refused for good, dropped past the
+    limit or out of the standing, taken by a re-archive batch — is mirrored into `archive_waiting`,
+    one write at a time, the changes waiting meanwhile coalesced; a write that fails is an
+    `[history-archive]` warning, the memory copy kept. The first flush or `ensureInitialized` reads
+    the row once, its entries ahead of this run's, each id once (out of the standing, they leave
+    it); so a message the phone's background task decrypted before being killed, or a tab closed
+    before its flush, goes out at the next run, by the rules below. `archiveBufferKept` settles once
+    the writes so far did: the phone's task waits for it. They go out under the generation held, each sealed with its ids as
     associated data, only once the device is approved under it (`savesToArchive`:
     every flow keeps the words before it approves itself, so they wait meanwhile);
     an edit under the id its ciphertext gives. The first check
@@ -391,7 +400,7 @@ Three collaborators could not come, and the shape of each is the mobile work:
     at its cursor; the app runs it again on `onSavesResumable`, at each start and
     when the socket comes back. Past `ARCHIVE_BUFFER_LIMIT` the oldest go — a
     warning once a page load —, their ids free to be queued again. A wipe drops
-    the hold.
+    the hold and any write of the row still waiting.
     `restoreHistory` opens each entry under the ids its row carries: one moved
     is skipped. Each entry keeps its row's `created_at` (`archivedAt`), what a reaction snapshot is
     dated by.
