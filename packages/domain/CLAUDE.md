@@ -931,9 +931,9 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   and show nothing for one that doesn't decrypt (MLS never decrypts a
   device's own).
 - `isOwnMessage` — the user's own message by its author's address, never the display name another
-  person may share: what offers Edit, and what `editMessageUseCase` edits.
+  person may share: whose messages `mayEdit` lets the user edit.
 - `mayEdit(message, myAddress)` — the user's own message with a text that `mayReactTo` takes: never a send under
-  way or one that didn't arrive (its id may be the client's), never an undecrypted placeholder. The phone offers Edit
+  way or one that didn't arrive (its id may be the client's), never an undecrypted placeholder. Both clients offer Edit
   by it.
 
 ### models/received-message.ts
@@ -1045,7 +1045,7 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   or a session nothing is shown nor encrypted (`unsent`): a ciphertext not sent leaves the members' MLS counters behind.
 
 ### usecases/dm/edit-message.usecase.ts
-- `editMessageUseCase` — the user's own message (`isOwnMessage`) edited: the trimmed text shown at once, marked
+- `editMessageUseCase` — the user's own message, as `mayEdit` takes it, edited: the trimmed text shown at once, marked
   edited (its time unknown, as `editedSince` reads it: the row's edit is this device's own, never decrypted), encrypted, sent in place of the old (`IDmPort.editMessage`; peers get `message_edited`) and archived
   (`bufferEditForArchive`). An emptied or unchanged text sends nothing (`unchanged`). A failure puts the message back
   as it was — text, edited mark, its time — unless a later edit landed meanwhile, and answers `failed`, for a screen to

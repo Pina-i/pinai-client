@@ -316,7 +316,7 @@ export function MessageItem({
                 >
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </IconButton>
-                {vm.isOwn && (
+                {vm.canEdit && (
                     <IconButton variant="ghost" onPress={vm.startEdit} aria-label="Edit message">
                         <Pencil className="h-4 w-4" />
                     </IconButton>

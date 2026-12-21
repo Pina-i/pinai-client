@@ -5,7 +5,7 @@ import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/reac
 import { getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import type { Message } from "@/lib/types"
 import { awaitsResend } from "@pinai/domain/models/dm"
-import { isOwnMessage } from "@pinai/domain/models/own-messages"
+import { isOwnMessage, mayEdit } from "@pinai/domain/models/own-messages"
 import { mayReactTo } from "@pinai/domain/models/reaction"
 import { conversationCache } from "@/presentation/_libs/conversation-cache"
 
@@ -115,6 +115,7 @@ export function useMessageItemViewModel(
     const canRetry = showRetry && canResend(message)
     const isUndelivered = message.status === "failed" || message.status === "undelivered"
     const canReact = mayReactTo(message)
+    const canEdit = mayEdit(message, user?.address)
 
     return {
         isOwn,
@@ -126,6 +127,7 @@ export function useMessageItemViewModel(
         commitEdit,
         handleReaction,
         canReact,
+        canEdit,
         handleDelete,
         handleReply,
         retrySend,

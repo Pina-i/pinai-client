@@ -1,7 +1,7 @@
 import { bytesBase64 } from "../../models/bytes"
 import type { ApplicationMessage, EditBody } from "../../models/e2ee"
 import { archivedEdit } from "../../models/history-archive"
-import { isOwnMessage } from "../../models/own-messages"
+import { mayEdit } from "../../models/own-messages"
 import type { CachedTimelineMessage, IConversationCache } from "../../ports/conversation-cache.port"
 import type { IDmPort } from "../../ports/dm.port"
 import type { IE2eePort } from "../../ports/e2ee.port"
@@ -41,7 +41,7 @@ export async function editMessageUseCase<M extends CachedTimelineMessage>(
     const { conversationId, messageId } = edit
     const text = edit.text.trim()
     const held = (await deps.cache.read(conversationId)).messages.find((m) => m.id === messageId)
-    if (!held || !isOwnMessage(held, context.me.address)) return "unchanged"
+    if (!held || !mayEdit(held, context.me.address)) return "unchanged"
     if (!text || text === held.content) return "unchanged"
     const { session } = context
     if (!session) return "failed"

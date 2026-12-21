@@ -96,6 +96,20 @@ describe("editMessageUseCase", () => {
         expect(held().content).toBe("kia ora")
     })
 
+    it.each<[string, Partial<Row>]>([
+        ["still sending", { status: "sending" }],
+        ["failed", { status: "failed" }],
+        ["undelivered", { status: "undelivered" }],
+        ["undecrypted", { undecrypted: true }],
+    ])("never edits a message %s", async (_, state) => {
+        const { deps, held } = harness([message(state)])
+
+        expect(await editMessageUseCase(edit("kia ora koutou"), CONTEXT, deps)).toBe("unchanged")
+
+        expect(deps.e2ee.encryptOutbound).not.toHaveBeenCalled()
+        expect(held().content).toBe("kia ora")
+    })
+
     it("sends nothing for an emptied text, and leaves the message as it was", async () => {
         const { deps, held } = harness()
 
