@@ -1,15 +1,12 @@
 import { useCallback, useState } from "react"
 import { useAppStore } from "@/store/store"
-import type {
-    ApplicationMessage,
-    EditBody,
-    ReactionBody,
-} from "@pinai/domain/models/e2ee"
-import { sendReactionUseCase, type ConversationRoute } from "@pinai/domain/usecases/dm/send-reaction.usecase"
+import type { ApplicationMessage, EditBody } from "@pinai/domain/models/e2ee"
+import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/react.usecase"
 import { getDmPort, getE2eePort, getGroupPort } from "@/ioc"
 import type { Message } from "@/lib/types"
 import { awaitsResend } from "@pinai/domain/models/dm"
-import { archivedEdit, archivedReaction } from "@pinai/domain/models/history-archive"
+import { archivedEdit } from "@pinai/domain/models/history-archive"
+import { conversationCache } from "@/presentation/_libs/conversation-cache"
 
 /**
  * Decode a base64 string to bytes / encode bytes to base64. Same
@@ -36,7 +33,6 @@ export function useMessageItemViewModel(
     const idpUrl = useAppStore((s) => s.idpUrl)
     const updateDmConversation = useAppStore((s) => s.updateDmConversation)
     const updateMessageById = useAppStore((s) => s.updateMessageById)
-    const applyReaction = useAppStore((s) => s.applyReaction)
 
     const currentDisplayName = user?.display_name ?? user?.preferred_username ?? ""
     const isOwn = message.author === currentDisplayName
@@ -123,119 +119,31 @@ export function useMessageItemViewModel(
     const handleReaction = useCallback(
         async (emoji: string) => {
             if (!user) return
-            const wasReacted = message.reactions?.find((r) => r.emoji === emoji)?.reacted ?? false
-            const op: "add" | "remove" = wasReacted ? "remove" : "add"
-
-            const optimisticId = crypto.randomUUID()
-            const reactorAddress = user.address
-
-            // Optimistic toggle via the same applyReaction path the
-            // WS / REST history paths use. Stamping a synthetic
-            // `reaction_message_id` lets us dedup against the eventual
-            // echo (we never see the synthetic id from the server, but
-            // we DO see the server-assigned id, and the slice records
-            // both as applied-once via the final id replacement
-            // below).
-            applyReaction(
-                conversationKey,
-                {
-                    reaction_message_id: optimisticId,
-                    target_message_id: message.id,
-                    reactor_address: reactorAddress,
-                    emoji,
-                    op,
-                },
-                true,
-            )
-
-            if (!accessToken || !idpUrl) return
-
-            // Routing: a group goes to its own endpoint; a 1:1 uses the
-            // `recipientAddress` passed in by the conversation viewmodel
-            // (same source `sendMessage` uses — `dmData?.address ?? name`).
-            // Looking it up via `localDmConvos` here used to fail right
-            // after a first-send because Bob's own WS echo skips the
-            // conversation-list refetch (`isOwn` short-circuit), so
-            // his store stayed empty.
-            //
-            // CRITICAL: bail BEFORE `encryptOutbound`. Each encrypt
-            // advances the MLS send-side ratchet (forward secrecy
-            // wipes the per-generation key), so an encrypt without
-            // a delivered ciphertext leaves Bob's counter ahead of
-            // Alice's recv-side — every subsequent message then
-            // arrives with a gap, and once the gap exceeds openmls's
-            // out-of-order tolerance window all later decrypts fail
-            // with "secret deleted".
-            const route: ConversationRoute | null = isGroup
-                ? { kind: "group", conversationId: conversationKey }
+            // A 1:1's address comes from the conversation page: the conversation list may not hold it yet.
+            const route: ReactionRoute | null = isGroup
+                ? { kind: "group" }
                 : recipientAddress
                   ? { kind: "dm", recipientAddress }
                   : null
-            if (!route) {
-                // eslint-disable-next-line no-console
-                console.warn("Cannot send reaction: recipient address unknown")
-                applyReaction(
-                    conversationKey,
-                    {
-                        reaction_message_id: crypto.randomUUID(),
-                        target_message_id: message.id,
-                        reactor_address: reactorAddress,
-                        emoji,
-                        op: op === "add" ? "remove" : "add",
-                    },
-                    true,
-                )
-                return
-            }
-
-            // Server stores another `direct_messages` row in the
-            // conversation; receivers' `tryDecryptApp` projects it as a
-            // reaction.
-            const reactionMessage: ApplicationMessage<ReactionBody> = {
-                version: 1,
-                kind: "reaction",
-                body: { target_message_id: message.id, emoji, op },
-            }
-            try {
-                const ciphertext = await getE2eePort().encryptOutbound(
-                    conversationKey,
-                    reactionMessage,
-                )
-                const stored = await sendReactionUseCase(
-                    idpUrl,
-                    accessToken,
+            await reactUseCase(
+                { conversationId: conversationKey, messageId: message.id, emoji },
+                {
+                    me: { address: user.address, name: currentDisplayName },
                     route,
-                    bytesToB64(ciphertext),
-                    getDmPort(),
-                    getGroupPort(),
-                )
-                getE2eePort().bufferForArchive(
-                    conversationKey,
-                    stored.id,
-                    archivedReaction(
-                        { address: reactorAddress, displayName: user.display_name },
-                        stored.created_at,
-                        reactionMessage.body,
-                    ),
-                )
-            } catch (e) {
-                // eslint-disable-next-line no-console
-                console.warn("Reaction send failed; rolling back optimistic toggle:", e)
-                // Revert by applying the inverse op with a fresh id.
-                applyReaction(
-                    conversationKey,
-                    {
-                        reaction_message_id: crypto.randomUUID(),
-                        target_message_id: message.id,
-                        reactor_address: reactorAddress,
-                        emoji,
-                        op: op === "add" ? "remove" : "add",
-                    },
-                    true,
-                )
-            }
+                    session: accessToken && idpUrl ? { idpUrl, accessToken } : null,
+                },
+                {
+                    e2ee: getE2eePort(),
+                    dm: getDmPort(),
+                    group: getGroupPort(),
+                    cache: conversationCache,
+                    newId: () => crypto.randomUUID(),
+                    // eslint-disable-next-line no-console
+                    report: (error) => console.warn("Reaction send failed; taken back:", error),
+                },
+            )
         },
-        [user, message, conversationKey, recipientAddress, isGroup, accessToken, idpUrl, applyReaction],
+        [user, currentDisplayName, message.id, conversationKey, recipientAddress, isGroup, accessToken, idpUrl],
     )
 
     // ─── Delete ───────────────────────────────────────────────────────────────

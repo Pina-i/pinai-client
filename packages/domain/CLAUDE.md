@@ -1027,6 +1027,12 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 - `retry` — `failed` in place; `undelivered` marked `resent` and sent again as a new message
   (`resent` answered, for the platform to scroll to it).
 
+### usecases/dm/react.usecase.ts
+- `reactUseCase` — the user's reaction with an emoji, added or taken back by the held message's own `reacted`:
+  folded at once under a local id (`newId`), encrypted, sent by its route (`ReactionRoute`: a group's to the group,
+  never a member's 1:1), archived under the IdP's row. A failure folds the inverse under a fresh id. Never encrypted
+  without a route: a ciphertext not sent leaves the members' MLS counters behind.
+
 ### usecases/dm/messaging-runtime.usecase.ts
 - `MessagingRuntime` — what a running app schedules for its conversations, every client's, shaped
   as `AnsweringRuntime`: `start` (the device is in) starts the archive's uploads, reads the
@@ -1213,7 +1219,7 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   under the id its MLS ciphertext gives (`editEntryId`: the SHA-256 digest
   as a version-8 UUID), the same wherever it is met, the edited message's
   sender as its sender. A reaction is
-  its own entry under its message id (`sendReactionUseCase` answers the row),
+  its own entry under its message id (`reactUseCase` archives it under the IdP's row),
   removals included, or a removed reaction would come back.
 - `encodeArchiveEnvelope` / `decodeArchiveEnvelope` — JSON, with byte
   fields (attachment keys) written `{ $bytes: [...] }`: plain JSON turns a
