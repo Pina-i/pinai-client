@@ -96,4 +96,23 @@ describe("editMessageUseCase", () => {
         expect(deps.e2ee.bufferEditForArchive).not.toHaveBeenCalled()
         expect(deps.report).toHaveBeenCalled()
     })
+
+    it("leaves a message never edited before unmarked when its edit fails", async () => {
+        const { deps, held } = harness()
+        deps.e2ee.encryptOutbound.mockRejectedValue(new Error("no group"))
+
+        await editMessageUseCase(edit("kia ora koutou"), CONTEXT, deps)
+
+        expect(held()).toEqual(message())
+    })
+
+    it("puts an edited message back as it was, its edit's time with it, when a further edit fails", async () => {
+        const before = message({ content: "kia ora e hoa", edited: true, editedAt: AT })
+        const { deps, held } = harness([before])
+        deps.dm.editMessage.mockRejectedValue(new Error("500"))
+
+        await editMessageUseCase(edit("kia ora koutou"), CONTEXT, deps)
+
+        expect(held()).toEqual(before)
+    })
 })

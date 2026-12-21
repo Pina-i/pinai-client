@@ -65,7 +65,17 @@ export async function editMessageUseCase<M extends CachedTimelineMessage>(
         return "sent"
     } catch (error) {
         deps.report?.(error)
-        await deps.cache.update(conversationId, (t) => withMessage(t, messageId, (m) => ({ ...m, content: held.content })))
+        // A later edit that landed meanwhile stays.
+        await deps.cache.update(conversationId, (t) => withMessage(t, messageId, (m) => (m.content === text ? asBefore(m, held) : m)))
         return "failed"
     }
+}
+
+function asBefore<M extends CachedTimelineMessage>(message: M, before: M): M {
+    const restored = { ...message, content: before.content }
+    if (before.edited === undefined) delete restored.edited
+    else restored.edited = before.edited
+    if (before.editedAt === undefined) delete restored.editedAt
+    else restored.editedAt = before.editedAt
+    return restored
 }

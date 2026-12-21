@@ -1038,7 +1038,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 ### usecases/dm/edit-message.usecase.ts
 - `editMessageUseCase` — the user's message edited: the trimmed text shown at once, marked edited, encrypted, sent in
   place of the old (`IDmPort.editMessage`; peers get `message_edited`) and archived (`bufferEditForArchive`). A failure
-  puts the text back and answers `failed`, for a screen to offer the typed text again.
+  puts the message back as it was — text, edited mark, its time — unless a later edit landed meanwhile, and answers
+  `failed`, for a screen to offer the typed text again.
 
 ### usecases/dm/messaging-runtime.usecase.ts
 - `MessagingRuntime` — what a running app schedules for its conversations, every client's, shaped
