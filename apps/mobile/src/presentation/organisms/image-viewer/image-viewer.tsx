@@ -1,7 +1,7 @@
 import type { AttachmentBlobKey } from "@pinai/domain/models/e2ee"
 import { StatusBar } from "expo-status-bar"
-import { X } from "lucide-react-native"
-import { Modal, Pressable, ScrollView, Text, View } from "react-native"
+import { Download, type LucideIcon, Share2, X } from "lucide-react-native"
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native"
 import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler"
 import Animated from "react-native-reanimated"
 import { StyleSheet } from "react-native-unistyles"
@@ -38,7 +38,7 @@ interface ImageViewerProps {
  */
 export function ImageViewer({ message, onClose }: ImageViewerProps) {
     const vm = useImageViewerViewModel({ images: message.images, startIndex: message.startIndex, origin: message.origin, onClose })
-    const { motion } = vm
+    const { motion, exporting } = vm
     const pages = message.images.map((key, index) => ({ key, index })).filter(({ index }) => Math.abs(index - vm.index) <= 1)
     const pageActions = [
         ...(vm.index < vm.count - 1 ? [{ name: "next", label: "Next image" }] : []),
@@ -129,8 +129,8 @@ export function ImageViewer({ message, onClose }: ImageViewerProps) {
                     )}
                 </Animated.View>
 
-                {message.text !== "" && (
-                    <Animated.View style={[styles.foot, styles.touches(vm.chromeShown), motion.chromeStyle]}>
+                <Animated.View style={[styles.foot, styles.touches(vm.chromeShown), motion.chromeStyle]}>
+                    {message.text !== "" && (
                         <ScrollView
                             scrollEnabled={vm.expanded}
                             style={vm.expanded ? styles.expanded(vm.viewport.height) : undefined}
@@ -150,10 +150,78 @@ export function ImageViewer({ message, onClose }: ImageViewerProps) {
                                 </Text>
                             </Pressable>
                         </ScrollView>
-                    </Animated.View>
-                )}
+                    )}
+                    {exporting.notice && (
+                        <View style={styles.notice}>
+                            <Text style={styles.noticeText}>{exporting.notice.text}</Text>
+                            {exporting.notice.settings && (
+                                <Pressable
+                                    accessibilityRole="button"
+                                    onPress={exporting.openSettings}
+                                    hitSlop={14}
+                                >
+                                    <Text style={styles.link}>Open settings</Text>
+                                </Pressable>
+                            )}
+                        </View>
+                    )}
+                    <View style={styles.actions}>
+                        <ExportButton
+                            icon={Download}
+                            label="Save"
+                            accessibilityLabel="Save image"
+                            working={exporting.working === "save"}
+                            disabled={!exporting.ready}
+                            onPress={exporting.save}
+                        />
+                        <ExportButton
+                            icon={Share2}
+                            label="Share"
+                            accessibilityLabel="Share image"
+                            working={exporting.working === "share"}
+                            disabled={!exporting.ready}
+                            onPress={exporting.share}
+                        />
+                    </View>
+                </Animated.View>
             </GestureHandlerRootView>
         </Modal>
+    )
+}
+
+interface ExportButtonProps {
+    icon: LucideIcon
+    label: string
+    accessibilityLabel: string
+    working: boolean
+    disabled: boolean
+    onPress: () => void
+}
+
+function ExportButton({ icon: Icon, label, accessibilityLabel, working, disabled, onPress }: ExportButtonProps) {
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={{ disabled, busy: working }}
+            disabled={disabled}
+            onPress={onPress}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed, disabled && !working && styles.disabled]}
+        >
+            {working ? (
+                <ActivityIndicator
+                    size="small"
+                    color={INK}
+                />
+            ) : (
+                <Icon
+                    size={20}
+                    color={INK}
+                    strokeWidth={1.9}
+                />
+            )}
+            <Text style={styles.actionLabel}>{label}</Text>
+        </Pressable>
     )
 }
 
@@ -254,5 +322,48 @@ const styles = StyleSheet.create((_theme, rt) => ({
     edited: {
         fontSize: 11,
         color: QUIET_INK,
+    },
+    notice: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: 14,
+        rowGap: 4,
+    },
+    noticeText: {
+        fontFamily: "DM Sans",
+        fontSize: 13,
+        lineHeight: 19,
+        color: INK,
+    },
+    link: {
+        fontFamily: "DM Sans",
+        fontSize: 13,
+        fontWeight: "500",
+        color: INK,
+        textDecorationLine: "underline",
+    },
+    actions: {
+        flexDirection: "row",
+        gap: 8,
+        marginHorizontal: -14,
+    },
+    action: {
+        minWidth: 44,
+        minHeight: 44,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 14,
+        borderRadius: 22,
+    },
+    disabled: {
+        opacity: 0.4,
+    },
+    actionLabel: {
+        fontFamily: "DM Sans",
+        fontSize: 14,
+        fontWeight: "500",
+        color: INK,
     },
 }))

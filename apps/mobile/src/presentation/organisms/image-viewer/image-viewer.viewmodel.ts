@@ -3,6 +3,7 @@ import { imagePreviewOf } from "@pinai/domain/models/image-preview"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, type LayoutChangeEvent, useWindowDimensions } from "react-native"
 import { measureAttachmentImage } from "@/presentation/molecules/attachment-image/on-screen-images"
+import { useImageExport } from "./use-image-export"
 import { useViewerMotion } from "./use-viewer-motion"
 import { containSize, type Frame, type Size } from "./viewer-geometry"
 
@@ -19,7 +20,7 @@ function growsFrom(key: AttachmentBlobKey, box: Size): Size | null {
     return preview ? containSize(preview, box) : null
 }
 
-/** The viewer's state: the image on screen, the chrome shown or not, the text expanded or not, and closing it. */
+/** The viewer's state: the image on screen, the chrome shown or not, the text expanded or not, saving or sharing, closing it. */
 export function useImageViewerViewModel({ images, startIndex, origin, onClose }: ImageViewerOptions) {
     const screen = useWindowDimensions()
     const [viewport, setViewport] = useState<Size>({ width: screen.width, height: screen.height })
@@ -33,6 +34,7 @@ export function useImageViewerViewModel({ images, startIndex, origin, onClose }:
     const count = images.length
     const at = Math.min(index, count - 1)
     const current = images[at]
+    const exporting = useImageExport(current)
 
     const fittedOf = useCallback(
         (key: AttachmentBlobKey, box: Size): Size | null => {
@@ -106,5 +108,6 @@ export function useImageViewerViewModel({ images, startIndex, origin, onClose }:
         previous: () => step(-1),
         close,
         motion,
+        exporting,
     }
 }

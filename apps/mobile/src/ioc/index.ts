@@ -55,6 +55,7 @@ import { KeychainSessionTokenStore } from "@/adapters/auth/session-token-keychai
 import { nativeArgon2id } from "@/adapters/crypto/native-argon2id"
 import { CachedFileUploadAdapter } from "@/adapters/dm/cached-file-upload.adapter"
 import { ExpoDeviceFactsAdapter } from "@/adapters/device/device-facts-expo.adapter"
+import { clearExportedImages, saveImage, shareImage, type ExportedImage, type SaveOutcome, type ShareOutcome } from "@/adapters/media/image-export"
 import type { CameraOutcome, PickedItem, PickOutcome } from "@/adapters/media/picked"
 import { discardPicked, readPicked } from "@/adapters/media/picked-reading"
 import { pickFile, pickPhotos, takePhoto } from "@/adapters/media/pickers"
@@ -286,6 +287,15 @@ export const attachmentPicking = {
     pickFile,
     read: readPicked,
     discard: discardPicked,
+}
+
+export type { ExportedImage, SaveOutcome, ShareOutcome }
+
+/** An image the viewer shows, saved to the gallery or shared; `clear` empties what sharing left, once at launch. */
+export const imageExport = {
+    save: saveImage,
+    share: shareImage,
+    clear: clearExportedImages,
 }
 
 export function getStartOverPort(): IStartOverPort {

@@ -6,7 +6,7 @@ import { useEffect } from "react"
 import { Platform, View } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
-import { getAuthNavigation } from "@/ioc"
+import { getAuthNavigation, imageExport } from "@/ioc"
 import { Grain } from "@/presentation/atoms/grain/grain"
 import { followAccountAppearance } from "@/presentation/_libs/appearance"
 import { keepSessionAlive, resumeKeptSession } from "@/presentation/_libs/session"
@@ -23,6 +23,7 @@ export default function RootLayout() {
     useEffect(() => getAuthNavigation().track(pathname), [pathname])
 
     useEffect(() => {
+        imageExport.clear()
         followAccountAppearance()
         void resumeKeptSession()
             .then((outcome) => {
