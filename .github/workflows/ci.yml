@@ -119,7 +119,7 @@ jobs:
           push-to-registry: true
 
   # Each system's installers on its own runner, for pull requests and tags only: a pull request
-  # packages Linux x64, release-please's all four so a release can't break on one after its tag,
+  # packages Linux x64, the web's release PR all four so a release can't break on one after its tag,
   # and a tag all four, which it hands to the release.
   desktop:
     name: desktop (${{ matrix.name }})
@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '[{"runner":"ubuntu-24.04","name":"linux-x64","args":"--linux --x64"}]' || '[{"runner":"ubuntu-24.04","name":"linux-x64","args":"--linux --x64"},{"runner":"ubuntu-24.04-arm","name":"linux-arm64","args":"--linux --arm64"},{"runner":"windows-latest","name":"windows-x64","args":"--win --x64"},{"runner":"macos-15","name":"mac-universal","args":"--mac --universal"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && github.head_ref != 'release-please--branches--main--components--pinai-client' && '[{"runner":"ubuntu-24.04","name":"linux-x64","args":"--linux --x64"}]' || '[{"runner":"ubuntu-24.04","name":"linux-x64","args":"--linux --x64"},{"runner":"ubuntu-24.04-arm","name":"linux-arm64","args":"--linux --arm64"},{"runner":"windows-latest","name":"windows-x64","args":"--win --x64"},{"runner":"macos-15","name":"mac-universal","args":"--mac --universal"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -184,10 +184,10 @@ jobs:
           files=(installers/*)
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
-            gh release edit "$GITHUB_REF_NAME" --draft=false
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
           else
-            prerelease=()
-            if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+            latest=(--latest)
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then latest=(--prerelease --latest=false); fi
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --generate-notes \
-              --title "$GITHUB_REF_NAME" "${prerelease[@]}"
+              --title "$GITHUB_REF_NAME" "${latest[@]}"
           fi
