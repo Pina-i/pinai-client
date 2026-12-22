@@ -1054,7 +1054,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   for the screen to say, as is a file whose sealed bytes pass `MAX_ATTACHMENT_BYTE_SIZE` (50 MiB, the
   IdP's default; the AES-GCM tag counted) — before it is read; `canSend` — text or one ready, none uploading nor failed (a failed file is
   retried or removed, never dropped from the message unseen); `draftToSend` — the ready ones'
-  ids and keys, aligned.
+  ids and keys, aligned; `refusalLines` — what both clients say of an add's refusals ("<name> is larger than
+  50 MB.", then the room once). `formatBytes` (`models/file.ts`) — a size as the screens show it.
 - `AttachmentUploads` — one screen's draft: each file added is read (`read`, the platform's) and goes
   through `uploadEncryptedAttachmentUseCase` on its own, the session read as it starts; `cancel` aborts
   one under way silently or takes a finished one off, `retry`, `clear` after a send; `subscribe` /

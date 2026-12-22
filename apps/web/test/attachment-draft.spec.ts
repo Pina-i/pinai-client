@@ -6,6 +6,7 @@ import {
     addToDraft,
     canSend,
     draftToSend,
+    refusalLines,
     removeFromDraft,
     retryUpload,
     uploadFailed,
@@ -17,6 +18,7 @@ import {
 } from "@pinai/domain/models/attachment-draft"
 import type { Attachment } from "@pinai/domain/models/dm"
 import type { AttachmentBlobKey } from "@pinai/domain/models/e2ee"
+import { formatBytes } from "@pinai/domain/models/file"
 
 const file = (name: string, size = 1_000): DraftFile => ({ name, size })
 
@@ -202,5 +204,36 @@ describe("draftToSend", () => {
 
         expect(attachmentIds).toEqual(["att-1", "att-3"])
         expect(attachmentKeys.map((k) => k.id)).toEqual(attachmentIds)
+    })
+})
+
+describe("refusalLines", () => {
+    it("names each file too large, then says the room once", () => {
+        const draft = drafted("a", "b", "c", "d")
+        const outcome = addToDraft(draft, [file("big.mov", MAX_ATTACHMENT_BYTE_SIZE), file("e"), file("f")], ids())
+
+        expect(refusalLines(outcome)).toEqual(["big.mov is larger than 50 MB.", "Only the first 1 file(s) were added."])
+    })
+
+    it("says the limit when nothing could be added", () => {
+        const outcome = addToDraft(drafted("a", "b", "c", "d", "e"), [file("f")], ids())
+
+        expect(refusalLines(outcome)).toEqual([`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`])
+    })
+
+    it("says nothing when everything was added", () => {
+        expect(refusalLines(addToDraft([], [file("a")], ids()))).toEqual([])
+    })
+})
+
+describe("formatBytes", () => {
+    it("words a size as the strip shows it", () => {
+        expect([620, 4_300, 620 * 1024, 2.1 * 1024 * 1024, 50 * 1024 * 1024].map(formatBytes)).toEqual([
+            "620 B",
+            "4.2 KB",
+            "620 KB",
+            "2.1 MB",
+            "50 MB",
+        ])
     })
 })

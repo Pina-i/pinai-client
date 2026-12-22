@@ -1,5 +1,6 @@
 import type { Attachment } from "./dm"
 import type { AttachmentBlobKey } from "./e2ee"
+import { formatBytes } from "./file"
 
 /** The IdP's default `ATTACHMENT_MAX_FILES_PER_MESSAGE`. */
 export const MAX_ATTACHMENTS_PER_MESSAGE = 5
@@ -54,6 +55,21 @@ export function addToDraft<F extends DraftFile>(draft: AttachmentDraft<F>, files
         }
     }
     return { draft: added.length > 0 ? [...draft, ...added] : draft, added, refused }
+}
+
+/** What the screen says of the files an add refused: each one too large by its name, then the room, once. */
+export function refusalLines<F extends DraftFile>({ added, refused }: Omit<AddedToDraft<F>, "draft">): string[] {
+    const lines = refused
+        .filter(({ reason }) => reason === "too-large")
+        .map(({ file }) => `${file.name} is larger than ${formatBytes(MAX_ATTACHMENT_BYTE_SIZE)}.`)
+    if (refused.some(({ reason }) => reason === "too-many")) {
+        lines.push(
+            added.length === 0
+                ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`
+                : `Only the first ${added.length} file(s) were added.`
+        )
+    }
+    return lines
 }
 
 function withStage<F extends DraftFile>(draft: AttachmentDraft<F>, localId: string, change: (stage: DraftStage) => DraftStage): AttachmentDraft<F> {
