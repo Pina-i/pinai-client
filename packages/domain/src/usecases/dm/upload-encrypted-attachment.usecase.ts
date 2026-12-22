@@ -24,8 +24,8 @@ export interface UploadEncryptedAttachmentParams {
  *    sees the real metadata.
  * 4. Return the IdP's `Attachment` row (placeholder values) plus the
  *    `AttachmentBlobKey` bundle the sender will tuck into the MLS
- *    application body — with an image's size and blurhash, when
- *    `imageProbe` reads them.
+ *    application body — with an image's size and blurhash, when the
+ *    file carries them or `imageProbe` reads them.
  */
 export async function uploadEncryptedAttachmentUseCase(
     dmPort: Pick<IDmPort, "uploadAttachment">,
@@ -36,7 +36,7 @@ export async function uploadEncryptedAttachmentUseCase(
     const [sealed, preview] = await Promise.all([
         attachmentCrypto.encryptForUpload(params.file),
         // A preview is a nicety: the file goes without one.
-        imageProbe?.probe(params.file).catch(() => null) ?? null,
+        params.file.preview ?? imageProbe?.probe(params.file).catch(() => null) ?? null,
     ])
     const { ciphertext } = sealed
     const key: AttachmentBlobKey = preview

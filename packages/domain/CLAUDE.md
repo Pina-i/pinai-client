@@ -571,6 +571,9 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   encrypt it, so a streaming interface would promise something we never do.
 - Conversion lives at the edges — `presentation/_libs/local-file.ts` on the
   web.
+- `preview` — an image's size and blurhash when the platform already has them
+  (the phone, which reduces a photo by a uri and never decodes the bytes it
+  reads): the upload sends it and asks no probe.
 
 ### ports/device-key.port.ts
 - `IDeviceKeyPort` — at-rest `seal` / `open` bound to this device, plus

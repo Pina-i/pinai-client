@@ -1,3 +1,5 @@
+import type { ImagePreview } from "./image-preview"
+
 /**
  * A file the app is about to send somewhere, independent of where the
  * platform got it from.
@@ -17,4 +19,6 @@ export interface LocalFile {
     mimeType: string
     /** Full contents. */
     bytes: Uint8Array
+    /** An image's size and blurhash, when the platform already knows them: sent instead of a probe's. */
+    preview?: ImagePreview
 }
