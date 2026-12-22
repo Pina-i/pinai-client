@@ -9,6 +9,7 @@ import { Button } from "@/presentation/atoms/button/button"
 import { Motif } from "@/presentation/atoms/motif/motif"
 import { HistoryResetBanner } from "@/presentation/organisms/history-reset-banner/history-reset-banner"
 import { statusWords } from "@/presentation/pages/status/status-choices"
+import { ReachShell } from "@/presentation/templates/reach/reach-shell"
 import { useAppStore } from "@/store/store"
 import { statusColor } from "@/theme/status"
 import { ConversationRow } from "./conversation-row"
@@ -24,97 +25,99 @@ export function HomePage() {
     const name = personName(user.actor_uri, user.display_name)
 
     return (
-        <View style={styles.panel}>
-            <Motif
-                variant="field"
-                style={styles.fill}
-            />
-            <HistoryResetBanner />
-            <Text
-                accessibilityRole="header"
-                style={styles.welcome}
-            >
-                — Welcome back, {name}
-            </Text>
-            <FlatList
-                data={vm.conversations ?? []}
-                keyExtractor={(item) => item.row.id}
-                renderItem={({ item }) => (
-                    <ConversationRow
-                        row={item.row}
-                        summary={item.summary}
-                        onOpen={vm.open}
-                    />
-                )}
-                ListHeaderComponent={
-                    <Text
-                        accessibilityRole="header"
-                        style={styles.eye}
-                    >
-                        Direct messages
-                    </Text>
-                }
-                ListEmptyComponent={
-                    vm.failed ? (
-                        <View style={styles.failed}>
-                            <Text style={styles.waiting}>Couldn't load your conversations.</Text>
-                            <Button
-                                label="Try again"
-                                variant="secondary"
-                                onPress={vm.retry}
-                            />
-                        </View>
-                    ) : (
+        <ReachShell>
+            <View style={styles.panel}>
+                <Motif
+                    variant="field"
+                    style={styles.fill}
+                />
+                <HistoryResetBanner />
+                <Text
+                    accessibilityRole="header"
+                    style={styles.welcome}
+                >
+                    — Welcome back, {name}
+                </Text>
+                <FlatList
+                    data={vm.conversations ?? []}
+                    keyExtractor={(item) => item.row.id}
+                    renderItem={({ item }) => (
+                        <ConversationRow
+                            row={item.row}
+                            summary={item.summary}
+                            onOpen={vm.open}
+                        />
+                    )}
+                    ListHeaderComponent={
                         <Text
-                            accessibilityLiveRegion="polite"
-                            style={styles.waiting}
+                            accessibilityRole="header"
+                            style={styles.eye}
                         >
-                            {vm.loading ? "Loading your conversations…" : "No conversations yet. Start one on the web or the desktop app."}
+                            Direct messages
                         </Text>
-                    )
-                }
-                contentContainerStyle={styles.list}
-            />
+                    }
+                    ListEmptyComponent={
+                        vm.failed ? (
+                            <View style={styles.failed}>
+                                <Text style={styles.waiting}>Couldn't load your conversations.</Text>
+                                <Button
+                                    label="Try again"
+                                    variant="secondary"
+                                    onPress={vm.retry}
+                                />
+                            </View>
+                        ) : (
+                            <Text
+                                accessibilityLiveRegion="polite"
+                                style={styles.waiting}
+                            >
+                                {vm.loading ? "Loading your conversations…" : "No conversations yet. Start one on the web or the desktop app."}
+                            </Text>
+                        )
+                    }
+                    contentContainerStyle={styles.list}
+                />
 
-            <View style={styles.footer}>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Change status, ${statusWords(status)}`}
-                    onPress={() => router.push("/status")}
-                    style={({ pressed }) => [styles.me, pressed && styles.pressed]}
-                >
-                    <Avatar
-                        name={name}
-                        seed={user.address}
-                        imageUrl={user.avatar_url}
-                    />
-                    <View style={styles.meText}>
-                        <Text
-                            numberOfLines={1}
-                            style={styles.meName}
-                        >
-                            {name}
-                        </Text>
-                        <View style={styles.statusLine}>
-                            <View style={styles.statusDot(status)} />
-                            <Text style={styles.statusLabel}>{statusWords(status).toLowerCase()}</Text>
+                <View style={styles.footer}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Change status, ${statusWords(status)}`}
+                        onPress={() => router.push("/status")}
+                        style={({ pressed }) => [styles.me, pressed && styles.pressed]}
+                    >
+                        <Avatar
+                            name={name}
+                            seed={user.address}
+                            imageUrl={user.avatar_url}
+                        />
+                        <View style={styles.meText}>
+                            <Text
+                                numberOfLines={1}
+                                style={styles.meName}
+                            >
+                                {name}
+                            </Text>
+                            <View style={styles.statusLine}>
+                                <View style={styles.statusDot(status)} />
+                                <Text style={styles.statusLabel}>{statusWords(status).toLowerCase()}</Text>
+                            </View>
                         </View>
-                    </View>
-                </Pressable>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Settings"
-                    onPress={() => router.push("/settings")}
-                    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                >
-                    <Settings
-                        size={20}
-                        color={theme.colors.mutedForeground}
-                        strokeWidth={1.9}
-                    />
-                </Pressable>
+                    </Pressable>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Settings"
+                        onPress={() => router.push("/settings")}
+                        style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                    >
+                        <Settings
+                            size={20}
+                            color={theme.colors.mutedForeground}
+                            strokeWidth={1.9}
+                        />
+                    </Pressable>
+                </View>
             </View>
-        </View>
+        </ReachShell>
     )
 }
 

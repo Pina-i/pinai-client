@@ -18,12 +18,15 @@ import { messageSends, sendContext } from "@/presentation/_libs/message-sends"
 import { showConversation } from "@/presentation/_libs/open-conversation"
 import { onSocketConnected } from "@/presentation/_libs/socket"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
+import { timeOfDay } from "@/presentation/_libs/message-time"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
+import type { WindowFrame } from "@/presentation/molecules/attachment-image/on-screen-images"
 import { AFTER_SHEET_MS } from "@/presentation/molecules/sheet/sheet"
 import { useAppStore } from "@/store/store"
 import { useComposerAttachments } from "./attachments.viewmodel"
 import { composerReducer, EMPTY_COMPOSER } from "./composer-state"
 import { messageActions, offersActions, ownReactions, quickReactions, replyTarget } from "./message-actions"
+import { messageImages } from "./message-images"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
@@ -47,6 +50,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const attachments = useComposerAttachments()
     const [actionsFor, setActionsFor] = useState<string | null>(null)
     const [pickingEmoji, setPickingEmoji] = useState(false)
+    const [viewing, setViewing] = useState<{ messageId: string; attachmentId: string; origin: WindowFrame | null; opening: number } | null>(null)
     const inputRef = useRef<TextInputInstance>(null)
     const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     useEffect(() => () => clearTimeout(focusTimer.current), [])
@@ -182,6 +186,36 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
             .then(() => AccessibilityInfo.announceForAccessibility("Copied"))
             .catch((error: unknown) => warnE2ee(`copying ${actionsMessage.id}`, error))
     }, [actionsMessage, actions])
+
+    const openImage = useCallback((messageId: string, attachmentId: string, origin: WindowFrame | null) => {
+        Keyboard.dismiss()
+        setViewing((was) => ({ messageId, attachmentId, origin, opening: (was?.opening ?? 0) + 1 }))
+    }, [])
+    const closeImage = useCallback(() => setViewing(null), [])
+    // Its message gone from the timeline, the viewer goes with it.
+    const viewer = useMemo(() => {
+        const found = viewing ? rows.find((r) => r.kind === "message" && r.id === viewing.messageId) : undefined
+        if (!viewing || found?.kind !== "message") return null
+        const message = found.message
+        const images = messageImages(message)
+        const startIndex = images.findIndex((key) => key.id === viewing.attachmentId)
+        if (startIndex < 0) return null
+        return {
+            key: `${message.id}:${viewing.opening}`,
+            images,
+            startIndex,
+            origin: viewing.origin,
+            author: {
+                name: message.author,
+                seed: message.authorAddress ?? message.author,
+                avatarUrl: (message.authorAddress && avatars.get(message.authorAddress)) || null,
+                own: message.authorAddress === myAddress,
+            },
+            time: timeOfDay(message.createdAt),
+            text: message.content,
+            edited: message.edited === true,
+        }
+    }, [viewing, rows, avatars, myAddress])
 
     const focusComposer = useCallback((delay: number) => {
         clearTimeout(focusTimer.current)
@@ -332,6 +366,9 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         startReply,
         cancelReply,
         replyFromActions,
+        viewer,
+        openImage,
+        closeImage,
         back,
     }
 }

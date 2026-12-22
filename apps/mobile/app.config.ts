@@ -99,8 +99,13 @@ const config: ExpoConfig = {
         // expo-screen-capture asks these to detect screenshots before Android 14; the app only blocks them (FLAG_SECURE).
         // DETECT_SCREEN_CAPTURE stays: from Android 14 the library registers its detector as it loads, and throws without it.
         // The pickers read nothing without them either: Android's photo picker and its document picker hand over what was
-        // chosen. WRITE_EXTERNAL_STORAGE stays, the camera asking it with CAMERA up to Android 9.
-        blockedPermissions: ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_IMAGES"],
+        // chosen. WRITE_EXTERNAL_STORAGE stays, the camera asking it with CAMERA up to Android 9, the gallery's save up to
+        // Android 10. expo-media-library declares the photo reads too: saving to the gallery needs none of them.
+        blockedPermissions: [
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        ],
         ...(googleServicesFile && { googleServicesFile }),
     },
     ios: {
@@ -122,6 +127,14 @@ const config: ExpoConfig = {
                 cameraPermission: "Pīna'i uses the camera to take photos you send in a conversation.",
                 photosPermission: "Pīna'i opens your photos to send the ones you choose in a conversation.",
                 microphonePermission: false,
+            },
+        ],
+        // Saving only: Android reads no photo, video or audio for it; iOS adds to the library without reading it.
+        [
+            "expo-media-library",
+            {
+                savePhotosPermission: "Pīna'i saves images you choose to your photo library.",
+                granularPermissions: [],
             },
         ],
         // The status bar's icon, tinted with Black Pearl's ripple; the channel the instance's notices name.

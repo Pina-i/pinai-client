@@ -32,8 +32,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
 - The store (`src/store/store.ts`, the composition root): the access token in memory, the
   instance signed in to persisted through the kv-store's synchronous half; the chosen status
   (`online` at launch); the account's appearance and mutes, read from this phone's settings copy at launch.
-- **Reach**: the `(app)` group's layout holds the rail (`presentation/templates/reach/`), so it
-  stays while `home`, `conversation/[id]` and `settings` change beside it; `status` is a form sheet over them.
+- **Reach**: the rail belongs to `home` alone (`presentation/templates/reach/`), the panel beside it;
+  `conversation/[id]`, `settings` and `devices` slide in from the right, full width, over it. No rail
+  gesture: swipes belong to a message (reply) and a device row (sign out). The `(app)` stack's screens
+  are opaque, each with its own `Backdrop` (`screenLayout`); `status` is a form sheet over them.
 - **The account's look**: `presentation/_libs/appearance.ts` settles the account's settings at
   each sign-in or resume (the domain's sync) and on `settings_updated` (`setAccountSettings`: the mutes too, which
   the list shows); the Unistyles theme follows the store's palette and the system's mode; `<Motif>` defaults to the
@@ -301,10 +303,15 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   editing, the strip hides and its uploads go on, back when the edit ends. A sent photo shows at once: the plaintext its
   upload read (a photo's, up to `SEED_MAX_BYTES`, `worthSeeding`) is held while it waits, and put in the image cache
   (`AttachmentCache.put`) under its key's id as the message goes — never a file's, nor one removed or not ready.
+  A tap on a loaded image (`AttachmentImage`'s `onOpen`, with where it is drawn; a screen reader's "Open image" on the
+  message, its first) opens `organisms/image-viewer` over the page: the message's images (`messageImages`,
+  `message-images.ts`), its author, time, text and "(edited)" as the row shows them (`viewer` in the view model, gone
+  with its message). A long press on an image is still the message's, the swipe to reply still the row's.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`
   with `cachePolicy="memory"` — never a decrypted file on disk —, laid out by `imagePreviewOf`, the blurhash meanwhile.
+  `on-screen-images.ts`: where each one is drawn now (`measureAttachmentImage`), for the viewer to shrink back to.
 - **Attaching, underneath** (the conversation's composer uses it; `attachmentPicking` and `getAttachmentUploadPort()` in `src/ioc`, for an
   `AttachmentUploads<PickedItem>` with `getAttachmentCryptoPort()`): `adapters/media/pickers.ts` — Photos (Android's photo
   picker, images only, up to the room left; no permission), Camera (its permission asked first; refused, `canAskAgain` says
@@ -326,6 +333,24 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `models/emoji-picker`; imported on first open, `emoji-set.ts`), `onPick(emoji)`, `chosen` marked: a search field, a
   button per category jumping to it (the one in view marked), a virtualized grid of rows (`emoji-grid.ts`: 6–8 columns
   of 44 dp at least, headings, fixed heights for `getItemLayout`), "No emoji found". Fills its parent.
+- `organisms/image-viewer` — a message's images full screen (`ViewedMessage`), a transparent `Modal` of its own (no
+  route; Android's back closes), black whatever the theme: ✕, the author's avatar, name and time, "2 / 3"; under it the
+  text, 4 lines until a tap (then scrollable), "(edited)"; a tap on the image hides or shows them, fading. Each page
+  (`viewer-page.tsx`, the current one and its neighbours only) through `useAttachmentImage`: nothing opened twice, the
+  blurhash meanwhile, a GIF animated. `use-viewer-motion.ts`, worklets only: pinch to 4× about the fingers, double tap
+  to 2.5× on the point or back, pan clamped to the image's edges; unzoomed, a horizontal swipe pages, a vertical one
+  drags it away (closing past 15 % of the height or on a flick, the background fading, else springing back). It grows
+  from where the tapped image is drawn and shrinks back to where the one shown is, if still on screen; one without its
+  key's size (another shape in the conversation), or not measured, fades. `ReduceMotion.System` throughout. The maths
+  in `viewer-geometry.ts` (pure, specced). Its foot, under the text, has Save and Share (`use-image-export.ts`): off
+  until the image on screen has loaded, one at a time; the bytes are its `data:` URI's (`dataUriBytes`), named by
+  `viewer-export.ts`'s `exportName` (the key's real name, else `image-<yyyymmdd-hhmmss>`, the type's extension), which
+  also words the outcome ("Saved to your gallery" for 2 s, announced; a refusal with "Open settings" once Android won't
+  ask; the failures). `imageExport` in `src/ioc` (`adapters/media/image-export.ts`): a save writes `cache/saving/<uuid>/`,
+  hands it to `expo-media-library` and deletes it at once — from Android 11 into the album "Pīna'i" with no permission
+  (MediaStore), before it with `WRITE_EXTERNAL_STORAGE` into Pictures (an album would be found by reading the library),
+  on iOS add-only into the library; a share empties `cache/shared/`, writes there and opens the share sheet
+  (`expo-sharing`, its type), the file left for the receiving app. The root layout empties both at launch.
 - `molecules/sheet` — a sheet from the bottom over a `Modal` (a question: the start over's confirmation, the password asked
   again); never for the words, which a `Modal`'s own window would leave capturable.
 - `molecules/words-card` — the 24 words in two numbered columns, blurred until "Show words" (a `filter` blur, which
@@ -338,6 +363,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   its switch. `app.config.ts` blocks the storage and photos permissions `expo-screen-capture` declares to detect
   screenshots before Android 14 (the app only blocks them, and the pickers need neither); `DETECT_SCREEN_CAPTURE` must stay — from Android 14 the
   library registers its detector as it loads, and the app fails to start without it ("Permission Denial").
+  `expo-media-library`'s plugin asks no reads (`granularPermissions: []`), `READ_MEDIA_VISUAL_USER_SELECTED` blocked
+  too: saving needs none of them. `expo-sharing` has no plugin: it's for receiving shares.
 
 ## iOS
 

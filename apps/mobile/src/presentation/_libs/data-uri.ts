@@ -9,3 +9,11 @@ export function dataUri(bytes: Uint8Array, type: string): string {
     // The type comes from a peer's message: anything but a plain media type would change the URI.
     return `data:${MEDIA_TYPE.test(type) ? type : "application/octet-stream"};base64,${btoa(binary)}`
 }
+
+/** A `data:` URI's bytes back, the plaintext the conversation holds: nothing downloaded nor decrypted again. */
+export function dataUriBytes(uri: string): Uint8Array {
+    const binary = atob(uri.slice(uri.indexOf(",") + 1))
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return bytes
+}

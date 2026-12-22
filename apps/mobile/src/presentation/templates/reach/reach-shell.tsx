@@ -1,32 +1,27 @@
 import type { ReactNode } from "react"
-import { Pressable, View } from "react-native"
-import { router, usePathname } from "expo-router"
+import { View } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
-import { Backdrop } from "@/presentation/atoms/backdrop/backdrop"
 import { Logo } from "@/presentation/atoms/logo/logo"
 
-export const RAIL_WIDTH = 66
+const RAIL_WIDTH = 66
 
-/** Reach: the rail at the left edge stays while the screens beside it change. */
+/** Reach: the rail at the left edge and the panel beside it; every other screen opens full width over them. */
 export function ReachShell({ children }: { children: ReactNode }) {
-    const atHome = usePathname() === "/home"
     return (
         <View style={styles.screen}>
-            <Backdrop />
             <View
                 accessibilityRole="menu"
                 accessibilityLabel="Servers"
                 style={styles.rail}
             >
-                <Pressable
+                <View
                     accessibilityRole="button"
                     accessibilityLabel="Home"
-                    accessibilityState={{ selected: atHome }}
-                    onPress={() => !atHome && router.navigate("/home")}
+                    accessibilityState={{ selected: true }}
                     style={styles.homeTile}
                 >
                     <Logo size={18} />
-                </Pressable>
+                </View>
             </View>
             <View style={styles.content}>{children}</View>
         </View>
@@ -36,7 +31,6 @@ export function ReachShell({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create((theme, rt) => ({
     screen: {
         flex: 1,
-        backgroundColor: theme.colors.background,
     },
     rail: {
         position: "absolute",
