@@ -312,7 +312,7 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   (`_libs/words-privacy.ts`: `expo-screen-capture` a key per caller — FLAG_SECURE on Android; on iOS 13+ the block,
   plus the switcher's blur, one switch counted). `molecules/switch-row` — a `Group` row that is
   its switch. `app.config.ts` blocks the storage and photos permissions `expo-screen-capture` declares to detect
-  screenshots before Android 14 (the app only blocks them); `DETECT_SCREEN_CAPTURE` must stay — from Android 14 the
+  screenshots before Android 14 (the app only blocks them, and the pickers need neither); `DETECT_SCREEN_CAPTURE` must stay — from Android 14 the
   library registers its detector as it loads, and the app fails to start without it ("Permission Denial").
 
 ## iOS

@@ -98,6 +98,8 @@ const config: ExpoConfig = {
         allowBackup: false,
         // expo-screen-capture asks these to detect screenshots before Android 14; the app only blocks them (FLAG_SECURE).
         // DETECT_SCREEN_CAPTURE stays: from Android 14 the library registers its detector as it loads, and throws without it.
+        // The pickers read nothing without them either: Android's photo picker and its document picker hand over what was
+        // chosen. WRITE_EXTERNAL_STORAGE stays, the camera asking it with CAMERA up to Android 9.
         blockedPermissions: ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_IMAGES"],
         ...(googleServicesFile && { googleServicesFile }),
     },
@@ -113,6 +115,15 @@ const config: ExpoConfig = {
         "expo-web-browser",
         "expo-secure-store",
         "expo-sqlite",
+        // Photos only, no microphone. The photo library's text is iOS's: Android's photo picker needs no permission.
+        [
+            "expo-image-picker",
+            {
+                cameraPermission: "Pīna'i uses the camera to take photos you send in a conversation.",
+                photosPermission: "Pīna'i opens your photos to send the ones you choose in a conversation.",
+                microphonePermission: false,
+            },
+        ],
         // The status bar's icon, tinted with Black Pearl's ripple; the channel the instance's notices name.
         ["expo-notifications", { icon: "./assets/icon/notification.png", color: "#65c6af", defaultChannel: "sign-ins" }],
         [
