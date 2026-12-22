@@ -2,6 +2,7 @@ import { useCallback, useImperativeHandle, useRef, useState, useSyncExternalStor
 import { toast } from "sonner"
 import {
     MAX_ATTACHMENTS_PER_MESSAGE,
+    MAX_ATTACHMENT_BYTE_SIZE,
     canSend as draftCanSend,
     draftToSend,
     uploadingCount as draftUploadingCount,
@@ -9,6 +10,7 @@ import {
 } from "@pinai/domain/models/attachment-draft"
 import type { AttachmentBlobKey } from "@pinai/domain/models/e2ee"
 import { AttachmentUploads } from "@pinai/domain/usecases/dm/attachment-uploads.usecase"
+import { formatBytes } from "@/presentation/_libs/attachments"
 import { fileToLocalFile } from "@/presentation/_libs/local-file"
 import { getAttachmentCryptoPort, getDmPort, getImageProbePort } from "@/ioc"
 import { useAppStore } from "@/store/store"
@@ -97,7 +99,10 @@ export function useMessageInputViewModel(args: UseMessageInputViewModelArgs): Me
                 toast.error("Not signed in.")
                 return
             }
-            if (outcome.refused.length === 0) return
+            for (const { file, reason } of outcome.refused) {
+                if (reason === "too-large") toast.error(`${file.name} is larger than ${formatBytes(MAX_ATTACHMENT_BYTE_SIZE)}.`)
+            }
+            if (!outcome.refused.some((r) => r.reason === "too-many")) return
             if (outcome.added.length === 0) {
                 toast.error(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`)
             } else {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { canSend, draftToSend, type DraftFile } from "@pinai/domain/models/attachment-draft"
+import { MAX_ATTACHMENT_BYTE_SIZE, canSend, draftToSend, type DraftFile } from "@pinai/domain/models/attachment-draft"
 import type { Attachment } from "@pinai/domain/models/dm"
 import type { LocalFile } from "@pinai/domain/models/file"
 import type { UploadProgress } from "@pinai/domain/ports/dm.port"
@@ -152,6 +152,17 @@ describe("AttachmentUploads", () => {
         expect(outcome.added.map((a) => a.file.name)).toEqual(["5"])
         expect(outcome.refused).toEqual([{ file: { name: "6", size: 1_000 }, reason: "too-many" }])
         expect(r.held).toHaveLength(5)
+    })
+
+    it("starts nothing for a file over the instance's limit", async () => {
+        const r = rig()
+
+        const outcome = r.uploads.add([file("film.mov", MAX_ATTACHMENT_BYTE_SIZE + 1)])
+        await flush()
+
+        expect(outcome).toEqual({ added: [], refused: [{ file: { name: "film.mov", size: MAX_ATTACHMENT_BYTE_SIZE + 1 }, reason: "too-large" }] })
+        expect(r.uploads.snapshot()).toEqual([])
+        expect(r.dm.uploadAttachment).not.toHaveBeenCalled()
     })
 
     it("cancels an upload under way silently, and takes a finished one off", async () => {

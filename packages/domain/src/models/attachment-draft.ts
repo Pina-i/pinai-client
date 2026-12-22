@@ -4,6 +4,12 @@ import type { AttachmentBlobKey } from "./e2ee"
 /** The IdP's default `ATTACHMENT_MAX_FILES_PER_MESSAGE`. */
 export const MAX_ATTACHMENTS_PER_MESSAGE = 5
 
+/** The IdP's default `ATTACHMENT_MAX_BYTE_SIZE`, which it measures on the sealed bytes. */
+export const MAX_ATTACHMENT_BYTE_SIZE = 50 * 1024 * 1024
+
+// The AES-GCM tag the sealing appends.
+const SEAL_OVERHEAD = 16
+
 /** What a draft needs of a picked file; each platform keeps its own handle on it (a browser `File`, a picker's uri). */
 export interface DraftFile {
     name: string
@@ -23,7 +29,7 @@ export interface DraftAttachment<F extends DraftFile = DraftFile> {
 /** The attachments a message being written carries, in the order they were added. */
 export type AttachmentDraft<F extends DraftFile = DraftFile> = readonly DraftAttachment<F>[]
 
-export type DraftRefusal = "too-many"
+export type DraftRefusal = "too-many" | "too-large"
 
 export interface AddedToDraft<F extends DraftFile> {
     draft: AttachmentDraft<F>
@@ -31,11 +37,22 @@ export interface AddedToDraft<F extends DraftFile> {
     refused: { file: F; reason: DraftRefusal }[]
 }
 
-/** Files added, each uploading from 0, as many as the message has room for: the rest refused, for the screen to say. */
+/**
+ * Files added, each uploading from 0, as many as the message has room for; one the instance would refuse for its size
+ * and those past the room are refused, for the screen to say.
+ */
 export function addToDraft<F extends DraftFile>(draft: AttachmentDraft<F>, files: readonly F[], newId: () => string): AddedToDraft<F> {
-    const room = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - draft.length)
-    const added = files.slice(0, room).map((file) => ({ localId: newId(), file, stage: { kind: "uploading", progress: 0 } as DraftStage }))
-    const refused = files.slice(room).map((file) => ({ file, reason: "too-many" as const }))
+    let room = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - draft.length)
+    const added: DraftAttachment<F>[] = []
+    const refused: AddedToDraft<F>["refused"] = []
+    for (const file of files) {
+        if (file.size + SEAL_OVERHEAD > MAX_ATTACHMENT_BYTE_SIZE) refused.push({ file, reason: "too-large" })
+        else if (room === 0) refused.push({ file, reason: "too-many" })
+        else {
+            room -= 1
+            added.push({ localId: newId(), file, stage: { kind: "uploading", progress: 0 } })
+        }
+    }
     return { draft: added.length > 0 ? [...draft, ...added] : draft, added, refused }
 }
 

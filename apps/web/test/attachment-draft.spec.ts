@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
     MAX_ATTACHMENTS_PER_MESSAGE,
+    MAX_ATTACHMENT_BYTE_SIZE,
     addToDraft,
     canSend,
     draftToSend,
@@ -82,6 +83,32 @@ describe("addToDraft", () => {
         expect(draft).toBe(full)
         expect(added).toEqual([])
         expect(refused.map((r) => r.reason)).toEqual(["too-many"])
+    })
+})
+
+describe("the instance's size limit", () => {
+    it("refuses a file whose sealed bytes would pass 50 MiB, before anything is read", () => {
+        const fits = file("fits.bin", MAX_ATTACHMENT_BYTE_SIZE - 16)
+        const over = file("over.bin", MAX_ATTACHMENT_BYTE_SIZE - 15)
+
+        const { added, refused } = addToDraft([], [fits, over], ids())
+
+        expect(MAX_ATTACHMENT_BYTE_SIZE).toBe(50 * 1024 * 1024)
+        expect(added.map((a) => a.file)).toEqual([fits])
+        expect(refused).toEqual([{ file: over, reason: "too-large" }])
+    })
+
+    it("leaves a refused file's slot to the next one", () => {
+        const four = drafted("1", "2", "3", "4")
+        const big = file("big.mov", MAX_ATTACHMENT_BYTE_SIZE)
+
+        const { added, refused } = addToDraft(four, [big, file("5"), file("6")], () => "new")
+
+        expect(added.map((a) => a.file.name)).toEqual(["5"])
+        expect(refused.map((r) => [r.file.name, r.reason])).toEqual([
+            ["big.mov", "too-large"],
+            ["6", "too-many"],
+        ])
     })
 })
 
