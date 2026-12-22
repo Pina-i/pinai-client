@@ -87,6 +87,8 @@ async function composer() {
     return { attach, onSend }
 }
 
+const button = (label: string) => document.body.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+
 const upload = (name: string) => mocks.uploads.find((u) => u.name === `att-${name}`)!
 
 describe("the composer's attachment strip", () => {
@@ -99,5 +101,21 @@ describe("the composer's attachment strip", () => {
         await settle()
 
         expect(document.body.textContent).toContain("Network error during upload")
+    })
+
+    it("holds Send while a failed upload is in the strip, then sends what is ready once it is removed", async () => {
+        const { attach, onSend } = await composer()
+        await attach("a.png", "b.png")
+        await act(async () => upload("a.png").resolve())
+        await act(async () => upload("b.png").reject(new Error("Network error during upload")))
+        await settle()
+
+        expect(button("Send message").disabled).toBe(true)
+
+        await act(async () => button("Remove b.png").click())
+
+        expect(button("Send message").disabled).toBe(false)
+        await act(async () => button("Send message").click())
+        expect(onSend).toHaveBeenCalledWith("", ["att-a.png"], [expect.objectContaining({ id: "att-a.png" })])
     })
 })

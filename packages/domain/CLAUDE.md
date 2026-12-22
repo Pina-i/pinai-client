@@ -1048,7 +1048,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   the screen's), `uploading` (0..1), `ready` (the IdP's row and its `AttachmentBlobKey`) or `failed` (a
   reason). `addToDraft` — up to `MAX_ATTACHMENTS_PER_MESSAGE` (5, the IdP's default), the rest refused
   for the screen to say, as is a file whose sealed bytes pass `MAX_ATTACHMENT_BYTE_SIZE` (50 MiB, the
-  IdP's default; the AES-GCM tag counted) — before it is read; `canSend` — text or one ready, none uploading; `draftToSend` — the ready ones'
+  IdP's default; the AES-GCM tag counted) — before it is read; `canSend` — text or one ready, none uploading nor failed (a failed file is
+  retried or removed, never dropped from the message unseen); `draftToSend` — the ready ones'
   ids and keys, aligned.
 - `AttachmentUploads` — one screen's draft: each file added is read (`read`, the platform's) and goes
   through `uploadEncryptedAttachmentUseCase` on its own, the session read as it starts; `cancel` aborts

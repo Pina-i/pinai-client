@@ -100,10 +100,10 @@ export function uploadingCount(draft: AttachmentDraft): number {
     return draft.filter((a) => a.stage.kind === "uploading").length
 }
 
-/** Some text, or an attachment ready; never while one still uploads. */
+/** Some text, or an attachment ready; never while one still uploads, nor while a failed one waits to be retried or removed. */
 export function canSend(draft: AttachmentDraft, text: string): boolean {
-    if (uploadingCount(draft) > 0) return false
-    return text.trim().length > 0 || draft.some((a) => a.stage.kind === "ready")
+    if (draft.some((a) => a.stage.kind !== "ready")) return false
+    return text.trim().length > 0 || draft.length > 0
 }
 
 /** What a send carries: the ready attachments' ids and their keys, aligned. */

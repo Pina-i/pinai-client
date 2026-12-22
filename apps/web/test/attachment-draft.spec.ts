@@ -180,6 +180,15 @@ describe("canSend", () => {
 
         expect(canSend(failed, "")).toBe(false)
     })
+
+    it("holds while a failed upload is in the draft, until it is retried or removed", () => {
+        let draft = drafted("a", "b")
+        draft = uploadReady(draft, "local-1", row("att-1"), key("att-1"))
+        draft = uploadFailed(draft, "local-2", "boom")
+
+        expect(canSend(draft, "hello")).toBe(false)
+        expect(canSend(removeFromDraft(draft, "local-2"), "hello")).toBe(true)
+    })
 })
 
 describe("draftToSend", () => {
