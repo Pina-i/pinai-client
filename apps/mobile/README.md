@@ -159,6 +159,18 @@ Each prints every scenario with its time, each failure in full, and the result.
 
 Each exits non-zero when a scenario failed or no answer came in time.
 
+## A release APK
+
+```sh
+pnpm apk:mobile   # android/app/build/outputs/apk/release/app-release.apk, for phones (arm64-v8a)
+```
+
+It builds the MLS library, regenerates `android/` and runs Gradle's release build: a heavy job, run nothing
+else beside it. It signs with the key `PINAI_KEYSTORE` names, with `PINAI_KEYSTORE_PASSWORD`,
+`PINAI_KEY_ALIAS` and `PINAI_KEY_PASSWORD`; without them, with the debug key, an APK that can't update a
+released one. A release build refuses plain HTTP: a local instance takes the development build. The CI's
+builds and the releases (`mobile-vX.Y.Z`) are in the root README's § The mobile app.
+
 ## Generated files
 
 - `pnpm themes` — `src/theme/themes.generated.ts` from `design-system/tokens.json`, a copy of the

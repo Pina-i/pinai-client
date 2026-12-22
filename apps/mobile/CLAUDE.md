@@ -44,6 +44,11 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   the background; heartbeat 30 s; `1008` renews then reconnects; the chosen status restated once
   connected (`restatePresenceUseCase`).
 - No typed routes: they are generated into the gitignored `.expo/`.
+- **Releases**: the version is `package.json`'s, set by release-please (`mobile-vX.Y.Z`); `app.config.ts`
+  reads it and derives `android.versionCode`. A release build signs with `PINAI_KEYSTORE` (a config plugin
+  edits `app/build.gradle`, read as Gradle runs), else with the debug key; R8 shrinks it, so the MLS module
+  keeps JNA and uniffi's classes (`modules/openmls/android/consumer-rules.pro`). `.github/workflows/mobile.yml`
+  builds the APK; a mobile release is never GitHub's "Latest" (the desktop's updater reads it).
 - No `android/` or `ios/` in git (prebuild). Android's debug variants allow cleartext HTTP, release doesn't; Expo's
   iOS template allows local networking (`NSAllowsLocalNetworking`) in every build.
 - Tests: Vitest in `test/` (node), for what doesn't import React Native.
