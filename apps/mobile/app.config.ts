@@ -1,5 +1,6 @@
 import type { ExpoConfig } from "expo/config"
 import { type ConfigPlugin, withGradleProperties } from "expo/config-plugins"
+import { version } from "./package.json"
 
 interface Face {
     file: string
@@ -67,6 +68,13 @@ const withoutBuildDaemons: ConfigPlugin = (config) =>
         return gradle
     })
 
+/** Android's build number, which must grow with each release: 1.2.3 → 1002003. */
+export function versionCode(of: string): number {
+    const [major, minor, patch] = of.split(/[.-]/).map(Number)
+    if (![major, minor, patch].every((n) => Number.isInteger(n) && n >= 0 && n < 1000)) throw new Error(`not a version: ${of}`)
+    return major * 1_000_000 + minor * 1_000 + patch
+}
+
 // Firebase's file for this app, kept out of git: its path in `GOOGLE_SERVICES_JSON` (`.env.local`, say). Without
 // it the app builds all the same, with no push notices.
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || undefined
@@ -76,7 +84,8 @@ const config: ExpoConfig = {
     slug: "pinai",
     // The Expo project the push tokens belong to: the organisation's, not a person's.
     owner: "pinai",
-    version: "0.0.0",
+    // release-please sets it in package.json (`mobile-vX.Y.Z`).
+    version,
     orientation: "portrait",
     platforms: ["android", "ios"],
     // The sign-in comes back to `io.github.pina-i:/callback`, the scheme every IdP's mobile
@@ -87,6 +96,7 @@ const config: ExpoConfig = {
     android: {
         // Android refuses `-` in an application id.
         package: "io.github.pina_i.mobile",
+        versionCode: versionCode(version),
         adaptiveIcon: {
             foregroundImage: "./assets/icon/android-foreground.png",
             monochromeImage: "./assets/icon/android-monochrome.png",

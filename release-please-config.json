@@ -7,6 +7,7 @@
   "bump-patch-for-minor-pre-major": true,
   "draft": true,
   "force-tag-creation": true,
+  "separate-pull-requests": true,
   "packages": {
     ".": {
       "extra-files": [
@@ -14,6 +15,10 @@
         { "type": "json", "path": "apps/desktop/package.json", "jsonpath": "$.version" }
       ],
       "exclude-paths": ["apps/mobile"]
+    },
+    "apps/mobile": {
+      "component": "mobile",
+      "include-component-in-tag": true
     }
   }
 }
