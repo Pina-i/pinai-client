@@ -16,6 +16,14 @@ export type AttachNotice =
 
 export type TileState = { kind: "preparing" } | { kind: "uploading"; percent: number } | { kind: "ready" } | { kind: "failed" }
 
+// A reduced photo is a megabyte or two; a 50 MB file or GIF would only push the cache's other images out.
+export const SEED_MAX_BYTES = 4 * 1024 * 1024
+
+/** Whether a sent attachment's plaintext is kept to show at once in the conversation: a photo, small enough. */
+export function worthSeeding(kind: "photo" | "file", read: { mimeType: string; bytes: Uint8Array }): boolean {
+    return kind === "photo" && read.mimeType.startsWith("image/") && read.bytes.byteLength <= SEED_MAX_BYTES
+}
+
 export function roomLeft(draft: AttachmentDraft): number {
     return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - draft.length)
 }

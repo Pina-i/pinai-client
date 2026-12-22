@@ -298,7 +298,9 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   asking) or a picker that didn't open, until the next attachment action. Send per the domain's `canSend`, the reply
   kept; the strip emptied as the message goes (`draftToSend`). The picked files are discarded once the draft lets them
   go — removed, sent, or the page unmounted (another conversation, back), its uploads aborted —, never before. While
-  editing, the strip hides and its uploads go on, back when the edit ends.
+  editing, the strip hides and its uploads go on, back when the edit ends. A sent photo shows at once: the plaintext its
+  upload read (a photo's, up to `SEED_MAX_BYTES`, `worthSeeding`) is held while it waits, and put in the image cache
+  (`AttachmentCache.put`) under its key's id as the message goes — never a file's, nor one removed or not ready.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`

@@ -5,9 +5,11 @@ import {
     noticeLines,
     offersSettings,
     roomLeft,
+    SEED_MAX_BYTES,
     tileLabel,
     tileState,
     tileStatusText,
+    worthSeeding,
 } from "../src/presentation/pages/conversation/composer-attachments"
 
 const photo = { name: "beach.jpg", size: 3_000_000, kind: "photo" as const }
@@ -68,5 +70,15 @@ describe("the strip's notice", () => {
 
     it("names the picker that didn't open", () => {
         expect(noticeLines({ kind: "picker-failed", source: "file" })).toEqual(["Couldn't open your files."])
+    })
+})
+
+describe("a sent attachment shown at once", () => {
+    it("keeps only a photo's plaintext, and only one small enough", () => {
+        const jpeg = (size: number) => ({ mimeType: "image/jpeg", bytes: new Uint8Array(size) })
+        expect(worthSeeding("photo", jpeg(1_500_000))).toBe(true)
+        expect(worthSeeding("photo", jpeg(SEED_MAX_BYTES + 1))).toBe(false)
+        expect(worthSeeding("file", jpeg(1_500_000))).toBe(false)
+        expect(worthSeeding("photo", { mimeType: "application/octet-stream", bytes: new Uint8Array(10) })).toBe(false)
     })
 })

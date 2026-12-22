@@ -3,10 +3,16 @@ import { AttachmentUploads } from "@pinai/domain/usecases/dm/attachment-uploads.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { AccessibilityInfo, Keyboard, Linking } from "react-native"
 import { attachmentPicking, getAttachmentCryptoPort, getAttachmentUploadPort, type CameraOutcome, type PickedItem } from "@/ioc"
+import { attachmentImages } from "@/presentation/_libs/attachment-images"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { AFTER_SHEET_MS } from "@/presentation/molecules/sheet/sheet"
 import { useAppStore } from "@/store/store"
-import { roomLeft, type AttachNotice, type AttachSource } from "./composer-attachments"
+import { roomLeft, worthSeeding, type AttachNotice, type AttachSource } from "./composer-attachments"
+
+interface Plaintext {
+    bytes: Uint8Array
+    type: string
+}
 
 function uploadSession() {
     const { idpUrl, accessToken } = useAppStore.getState()
@@ -19,17 +25,24 @@ function uploadSession() {
  * — removed, sent, or the page gone —, never before: Retry reads them again.
  */
 export function useComposerAttachments() {
-    const [uploads] = useState(
-        () =>
-            new AttachmentUploads<PickedItem>({
-                dm: getAttachmentUploadPort(),
-                attachmentCrypto: getAttachmentCryptoPort(),
-                read: attachmentPicking.read,
-                session: uploadSession,
-                newId: () => crypto.randomUUID(),
-                failed: (file) => AccessibilityInfo.announceForAccessibility(`${file.name} couldn't be uploaded`),
-            })
-    )
+    const [{ uploads, plaintexts }] = useState(() => {
+        // A photo's plaintext as read for its upload, until it is sent: its own message then shows it without opening it.
+        const plaintexts = new Map<PickedItem, Plaintext>()
+        const uploads: AttachmentUploads<PickedItem> = new AttachmentUploads<PickedItem>({
+            dm: getAttachmentUploadPort(),
+            attachmentCrypto: getAttachmentCryptoPort(),
+            read: async (item) => {
+                const read = await attachmentPicking.read(item)
+                const held = uploads.snapshot().some((entry) => entry.file === item)
+                if (held && worthSeeding(item.kind, read)) plaintexts.set(item, { bytes: read.bytes, type: read.mimeType })
+                return read
+            },
+            session: uploadSession,
+            newId: () => crypto.randomUUID(),
+            failed: (file) => AccessibilityInfo.announceForAccessibility(`${file.name} couldn't be uploaded`),
+        })
+        return { uploads, plaintexts }
+    })
     const draft = useSyncExternalStore(uploads.subscribe, uploads.snapshot)
     const [choosing, setChoosing] = useState(false)
     const [notice, setNotice] = useState<AttachNotice | null>(null)
@@ -43,9 +56,10 @@ export function useComposerAttachments() {
             clearTimeout(pickTimer.current)
             const left = uploads.snapshot()
             uploads.clear()
+            plaintexts.clear()
             attachmentPicking.discard(left.map((entry) => entry.file))
         }
-    }, [uploads])
+    }, [uploads, plaintexts])
 
     const add = useCallback(
         (items: PickedItem[]) => {
@@ -106,10 +120,13 @@ export function useComposerAttachments() {
         (localId: string) => {
             const entry = uploads.snapshot().find((a) => a.localId === localId)
             uploads.cancel(localId)
-            if (entry) attachmentPicking.discard([entry.file])
+            if (entry) {
+                plaintexts.delete(entry.file)
+                attachmentPicking.discard([entry.file])
+            }
             setNotice(null)
         },
-        [uploads]
+        [uploads, plaintexts]
     )
     const retry = useCallback(
         (localId: string) => {
@@ -119,15 +136,20 @@ export function useComposerAttachments() {
         [uploads]
     )
 
-    /** What the send carries; the strip emptied and its files let go. */
+    /** What the send carries, its photos put in the image cache; the strip emptied and its files let go. */
     const take = useCallback(() => {
         const sent = uploads.snapshot()
+        for (const { file, stage } of sent) {
+            const plaintext = plaintexts.get(file)
+            if (stage.kind === "ready" && plaintext) attachmentImages.put(stage.key.id, plaintext.bytes, plaintext.type)
+        }
         const carried = draftToSend(sent)
         uploads.clear()
+        plaintexts.clear()
         attachmentPicking.discard(sent.map((entry) => entry.file))
         setNotice(null)
         return carried
-    }, [uploads])
+    }, [uploads, plaintexts])
 
     const openSettings = useCallback(() => void Linking.openSettings(), [])
     const canSendWith = useCallback((text: string) => canSend(draft, text), [draft])
