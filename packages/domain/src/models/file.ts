@@ -1,3 +1,5 @@
+import type { ImagePreview } from "./image-preview"
+
 /**
  * A file the app is about to send somewhere, independent of where the
  * platform got it from.
@@ -17,4 +19,13 @@ export interface LocalFile {
     mimeType: string
     /** Full contents. */
     bytes: Uint8Array
+    /** An image's size and blurhash, when the platform already knows them: sent instead of a probe's. */
+    preview?: ImagePreview
+}
+
+/** A byte count as the screens show it: "620 B", "4.2 KB", "620 KB", "2.1 MB", "50 MB". */
+export function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
 }

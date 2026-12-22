@@ -19,15 +19,14 @@ import { showConversation } from "@/presentation/_libs/open-conversation"
 import { onSocketConnected } from "@/presentation/_libs/socket"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
 import { useConversationTimeline } from "@/presentation/hooks/use-conversation-timeline"
+import { AFTER_SHEET_MS } from "@/presentation/molecules/sheet/sheet"
 import { useAppStore } from "@/store/store"
+import { useComposerAttachments } from "./attachments.viewmodel"
 import { composerReducer, EMPTY_COMPOSER } from "./composer-state"
 import { messageActions, offersActions, ownReactions, quickReactions, replyTarget } from "./message-actions"
 import { timelineRows, type TimelineRow } from "./timeline-rows"
 
 type History = "loading" | "loaded" | "failed"
-
-// The sheet's `Modal` is its own window on Android: focused before it has slid away, the field gets no keyboard.
-const AFTER_SHEET_MS = 350
 
 /**
  * A conversation: its timeline from the phone's cache, its first history page read as it opens — which marks it read on
@@ -45,6 +44,7 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
     const [composer, dispatch] = useReducer(composerReducer, EMPTY_COMPOSER)
     const { draft, replyingTo } = composer
     const setDraft = useCallback((text: string) => dispatch({ type: "type", text }), [])
+    const attachments = useComposerAttachments()
     const [actionsFor, setActionsFor] = useState<string | null>(null)
     const [pickingEmoji, setPickingEmoji] = useState(false)
     const inputRef = useRef<TextInputInstance>(null)
@@ -247,19 +247,20 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
 
     const scrollToNewest = useCallback(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), [listRef])
 
+    const { canSendWith, take } = attachments
     const send = useCallback(() => {
         const { idpUrl, user } = useAppStore.getState()
-        const content = draft.trim()
-        if (!content || !route || !canWrite || !idpUrl || !user) return
+        if (!canSendWith(draft) || !route || !canWrite || !idpUrl || !user) return
+        const { attachmentIds, attachmentKeys } = take()
         dispatch({ type: "sent" })
         messageSends()
             .send(
-                { ...route, content, replyTo: replyingTo && { ...replyingTo.to }, attachmentIds: [], attachmentKeys: [] },
+                { ...route, content: draft.trim(), replyTo: replyingTo && { ...replyingTo.to }, attachmentIds, attachmentKeys },
                 sendContext(idpUrl, user)
             )
             .catch((error: unknown) => warnE2ee(`sending to ${conversationId}`, error))
         scrollToNewest()
-    }, [draft, route, canWrite, replyingTo, conversationId, scrollToNewest])
+    }, [canSendWith, take, draft, route, canWrite, replyingTo, conversationId, scrollToNewest])
 
     const retry = useCallback(
         (messageId: string) => {
@@ -298,6 +299,8 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
         setDraft,
         inputRef,
         send,
+        canSend: composer.editing ? draft.trim() !== "" : canSendWith(draft),
+        attachments,
         retry,
         actionsOf,
         react,

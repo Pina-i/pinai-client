@@ -1,5 +1,7 @@
 import type { AttachmentBlobKey } from "@pinai/domain/models/e2ee"
 
+export { formatBytes } from "@pinai/domain/models/file"
+
 /** The keys of the last `count` images among `messages`, newest first. */
 export function latestImageKeys(
     messages: readonly { attachmentKeys?: Record<string, AttachmentBlobKey> }[],
@@ -12,16 +14,6 @@ export function latestImageKeys(
         }
     }
     return keys
-}
-
-/**
- * Compact human-readable byte count.
- * Mirrors the prototype's "2.1 MB" / "620 KB" / "4.2 KB" style.
- */
-export function formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
 }
 
 /** Filename extension uppercased for the file-tile badge. Falls back to "FILE". */

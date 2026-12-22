@@ -16,7 +16,7 @@ an index: most of the models, ports and use cases are exactly what their
 names say, and listing all fifty-odd would age badly and help nobody.
 
 `tsconfig.json` explains the one compromise: `DOM` is in `lib` because `URL`,
-`URLSearchParams`, `AbortSignal`, `atob`, `TextEncoder` / `TextDecoder` and the
+`URLSearchParams`, `AbortSignal` / `AbortController`, `atob`, `TextEncoder` / `TextDecoder` and the
 timers (`setTimeout` / `clearTimeout`: `ShareWait`) have no smaller lib to come from.
 They are the entire platform surface this package assumes — all present in browsers,
 on Hermes and in Node —, and eslint blocks the browser-only globals that admitting
@@ -521,7 +521,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 - `AttachmentCache` — the attachments an app opened, decrypted, by id: downloaded and opened once however
   many ask, past a budget the least recently used let go but never one held on screen, all of it on
   `clear` (an account change), a load under way included. `AttachmentUrls` is how a platform shows bytes:
-  the web's object URLs, the phone's `data:` URIs.
+  the web's object URLs, the phone's `data:` URIs. `put` — plaintext the app holds already (the phone's photo
+  it just sent) shown without a download; never over one opened or opening.
 
 ### lib/bytes.ts
 - Base64 ↔ bytes, `base64url` for JWS/JWK and padded `base64` elsewhere
@@ -571,6 +572,9 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   encrypt it, so a streaming interface would promise something we never do.
 - Conversion lives at the edges — `presentation/_libs/local-file.ts` on the
   web.
+- `preview` — an image's size and blurhash when the platform already has them
+  (the phone, which reduces a photo by a uri and never decodes the bytes it
+  reads): the upload sends it and asks no probe.
 
 ### ports/device-key.port.ts
 - `IDeviceKeyPort` — at-rest `seal` / `open` bound to this device, plus
@@ -1041,6 +1045,21 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   sender's MLS counter, so a ciphertext never sent leaves the members behind.
 - `retry` — `failed` in place; `undelivered` marked `resent` and sent again as a new message
   (`resent` answered, for the platform to scroll to it).
+
+### models/attachment-draft.ts + usecases/dm/attachment-uploads.usecase.ts
+- The attachments of the message being written, every client's strip. `AttachmentDraft` — in the order
+  added, each under a local id with the platform's own file (`DraftFile`: a name and a size, the rest
+  the screen's), `uploading` (0..1), `ready` (the IdP's row and its `AttachmentBlobKey`) or `failed` (a
+  reason). `addToDraft` — up to `MAX_ATTACHMENTS_PER_MESSAGE` (5, the IdP's default), the rest refused
+  for the screen to say, as is a file whose sealed bytes pass `MAX_ATTACHMENT_BYTE_SIZE` (50 MiB, the
+  IdP's default; the AES-GCM tag counted) — before it is read; `canSend` — text or one ready, none uploading nor failed (a failed file is
+  retried or removed, never dropped from the message unseen); `draftToSend` — the ready ones'
+  ids and keys, aligned; `refusalLines` — what both clients say of an add's refusals ("<name> is larger than
+  50 MB.", then the room once). `formatBytes` (`models/file.ts`) — a size as the screens show it.
+- `AttachmentUploads` — one screen's draft: each file added is read (`read`, the platform's) and goes
+  through `uploadEncryptedAttachmentUseCase` on its own, the session read as it starts; `cancel` aborts
+  one under way silently or takes a finished one off, `retry`, `clear` after a send; `subscribe` /
+  `snapshot`. The transport is the platform's (`Pick<IDmPort, "uploadAttachment">`).
 
 ### usecases/dm/react.usecase.ts
 - `reactUseCase` — the user's reaction with an emoji, added or taken back by the held message's own `reacted`:

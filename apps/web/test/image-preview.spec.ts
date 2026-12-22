@@ -88,6 +88,14 @@ describe("uploading an image", () => {
         expect("blurhash" in sent).toBe(false)
     })
 
+    it("carries the preview the file already knows, without probing it", async () => {
+        const probe = { probe: vi.fn(async () => ({ width: 1, height: 1, blurhash: null })) }
+        const known = { ...params, file: { ...file, preview: { width: 2048, height: 1536, blurhash: HASH } } }
+        const { key: sent } = await uploadEncryptedAttachmentUseCase(dm, crypto, known, probe)
+        expect(sent).toMatchObject({ width: 2048, height: 1536, blurhash: HASH })
+        expect(probe.probe).not.toHaveBeenCalled()
+    })
+
     it("goes without a preview when the probe fails or finds none", async () => {
         const failing: IImageProbePort = { probe: async () => Promise.reject(new Error("no decoder")) }
         expect(await uploadEncryptedAttachmentUseCase(dm, crypto, params, failing)).toMatchObject({ key: sealed.key })

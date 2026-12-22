@@ -56,6 +56,14 @@ export class AttachmentCache {
         return run
     }
 
+    /** Bytes the app holds already, the plaintext it just sent: shown at once, never downloaded and opened again. */
+    put(id: string, plaintext: Uint8Array, type: string): void {
+        if (this.#opened.has(id) || this.#opening.has(id)) return
+        this.#opened.set(id, { url: this.#urls.create(plaintext, type), bytes: plaintext.byteLength })
+        this.#bytes += plaintext.byteLength
+        this.#trim()
+    }
+
     /** Keeps the attachment until the answer is called, and makes it the most recently used. */
     hold(id: string): () => void {
         this.#holders.set(id, (this.#holders.get(id) ?? 0) + 1)

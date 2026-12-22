@@ -3,6 +3,10 @@ import { Modal, Pressable, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { StyleSheet } from "react-native-unistyles"
 
+// Its `Modal` is its own window on Android: focused, or a picker launched, before it has slid away, the screen beneath gets
+// no keyboard, and on iOS no picker shows over it.
+export const AFTER_SHEET_MS = 350
+
 interface SheetProps {
     visible: boolean
     /** What a screen reader calls it. */

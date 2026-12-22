@@ -1,4 +1,4 @@
-import { Check, Send } from "lucide-react-native"
+import { Check, Paperclip, Send } from "lucide-react-native"
 import type { RefObject } from "react"
 import { Pressable, TextInput, type TextInputInstance, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
@@ -8,20 +8,37 @@ interface ComposerProps {
     draft: string
     onDraft: (text: string) => void
     onSend: () => void
+    /** Send, or Save while editing, may be pressed. */
+    canSend: boolean
+    /** The 📎, where the next send may carry attachments. */
+    onAttach?: () => void
     inputRef: RefObject<TextInputInstance | null>
     /** The field holds a message's new text: the button saves it. */
     editing?: boolean
 }
 
-/** The prototype's composer, text only for now: the field and Send, or ✓ while editing. */
-export function Composer({ name, draft, onDraft, onSend, inputRef, editing = false }: ComposerProps) {
+/** The prototype's composer: 📎, the field and Send, or ✓ while editing. */
+export function Composer({ name, draft, onDraft, onSend, canSend, onAttach, inputRef, editing = false }: ComposerProps) {
     const { theme } = useUnistyles()
-    const empty = draft.trim() === ""
     const label = editing ? "Edit message" : name ? `Message ${name}` : "Message"
     const Icon = editing ? Check : Send
 
     return (
-        <View style={styles.composer}>
+        <View style={[styles.composer, onAttach && styles.withAttach]}>
+            {onAttach && (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Attach"
+                    onPress={onAttach}
+                    style={({ pressed }) => [styles.attach, pressed && styles.attachPressed]}
+                >
+                    <Paperclip
+                        size={19}
+                        color={theme.colors.mutedForeground}
+                        strokeWidth={1.9}
+                    />
+                </Pressable>
+            )}
             <TextInput
                 ref={inputRef}
                 accessibilityLabel={label}
@@ -35,14 +52,14 @@ export function Composer({ name, draft, onDraft, onSend, inputRef, editing = fal
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={editing ? "Save edit" : "Send"}
-                accessibilityState={{ disabled: empty }}
-                disabled={empty}
+                accessibilityState={{ disabled: !canSend }}
+                disabled={!canSend}
                 onPress={onSend}
-                style={({ pressed }) => [styles.send, empty && styles.sendEmpty, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.send, !canSend && styles.sendEmpty, pressed && styles.pressed]}
             >
                 <Icon
                     size={16}
-                    color={empty ? theme.colors.mutedForeground : theme.colors.actionForeground}
+                    color={canSend ? theme.colors.actionForeground : theme.colors.mutedForeground}
                     strokeWidth={editing ? 2.2 : 1.9}
                 />
             </Pressable>
@@ -63,6 +80,19 @@ const styles = StyleSheet.create((theme) => ({
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,
+    },
+    withAttach: {
+        paddingLeft: 4,
+    },
+    attach: {
+        width: 44,
+        height: 44,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 22,
+    },
+    attachPressed: {
+        backgroundColor: theme.colors.surface3,
     },
     field: {
         flex: 1,
