@@ -261,13 +261,33 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   group, name, `groupFact`, muted); the timeline from the cache, an inverted `FlatList` (pinned to the newest),
   `timeline-rows.ts` — `interleaveTimeline` with the group's changes (`describeGroupEvent`) and the new-device lines
   (`describeNewDevice`, the explanation on a tap), `dayDividerLabel`, `startsRun`; each message its avatar, author,
-  time, text, a reply's quote, "(edited)", reactions as chips (read-only), images, another file by its name;
+  time, text, a reply's quote, "(edited)", reactions as chips, images, another file by its name;
   `sending` faded, `failed` / undelivered with "Not delivered", `UNDELIVERED_DM_HINT` for a DM and Retry (`canResend`),
   "Sent again" once resent. As it opens and when the socket comes back (the app back in front): the domain's
   `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared) and
   `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
-  measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead. No typing,
-  replying, reacting, editing or attaching yet.
+  measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead.
+  A long press on a message — a screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in
+  `molecules/sheet` wherever `messageActions` (`message-actions.ts`) offers something: the emojis, Reply and Edit where
+  the user can write, Copy text on any text (`expo-clipboard`, "Copied" told to a screen reader) — a removed group or a
+  send under way keeps Copy text alone. Reacting (the domain's `reactUseCase`, offered by `mayReactTo`): six quick
+  emojis, the user's own marked, a tap reacting or taking it back; a tap on a chip toggles the user's own. Their "+"
+  ("More emojis") turns the same sheet into `organisms/emoji-picker` (70 % of the screen, an arrow back to the actions):
+  a pick reacts and closes. Inside the sheet's `Modal` Reanimated's keyboard reads nothing and Android resizes nothing:
+  RN's keyboard events, when they reach it, end the grid above the keyboard; dragging the grid dismisses it anyway.
+  Replying, on the same messages: the sheet's Reply holds the message (`replyTarget`: id, author's name and the
+  domain's `replyQuote`, as the web sends them) for the next send, shown above the composer by
+  `composer-context-bar.tsx` ("Replying to <name>", the quote — "📷 Photo" for a photo alone —, ✕), the field focused
+  once the sheet's window is gone.
+  A swipe to the right on the row does the same past 64 dp (gesture-handler's `usePanGesture`: right only, failing on a
+  vertical move so the list scrolls; a reply arrow behind it; the spring back instant under reduced motion), as does a
+  screen reader's "Reply".
+  Editing (the domain's `editMessageUseCase`, offered by `mayEdit`): the sheet's Edit fills the field with the text,
+  the bar says "Editing" with the excerpt and ✕, Send becomes ✓ ("Save edit", off while empty); saved, the bar goes at
+  once, the bubble showing the new text; a `failed` answer comes back to the edit with the text typed and "Couldn't save
+  your edit — try again.". The draft, the reply and the edit are `composer-state.ts`'s reducer: an edit and a reply
+  replace each other, the draft typed before an edit comes back when it ends — saved, cancelled, or its message gone or
+  no longer editable. No typing indicator or attaching yet.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`
@@ -278,6 +298,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   again after its delay; another device's key sent where the gate says; a failure with "Try again". "Start
   using Pīna'i" once the words were shown or copied and "I've saved them somewhere safe" is on, then `/home`,
   whose gate decides. No "Settings › Devices" line under the words yet.
+- `organisms/emoji-picker` — every emoji (`emojibase-data`'s English compact set, through the domain's
+  `models/emoji-picker`; imported on first open, `emoji-set.ts`), `onPick(emoji)`, `chosen` marked: a search field, a
+  button per category jumping to it (the one in view marked), a virtualized grid of rows (`emoji-grid.ts`: 6–8 columns
+  of 44 dp at least, headings, fixed heights for `getItemLayout`), "No emoji found". Fills its parent.
 - `molecules/sheet` — a sheet from the bottom over a `Modal` (a question: the start over's confirmation, the password asked
   again); never for the words, which a `Modal`'s own window would leave capturable.
 - `molecules/words-card` — the 24 words in two numbered columns, blurred until "Show words" (a `filter` blur, which

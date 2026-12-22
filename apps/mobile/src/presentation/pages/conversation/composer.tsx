@@ -1,5 +1,6 @@
-import { Send } from "lucide-react-native"
-import { Pressable, TextInput, View } from "react-native"
+import { Check, Send } from "lucide-react-native"
+import type { RefObject } from "react"
+import { Pressable, TextInput, type TextInputInstance, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 
 interface ComposerProps {
@@ -7,17 +8,22 @@ interface ComposerProps {
     draft: string
     onDraft: (text: string) => void
     onSend: () => void
+    inputRef: RefObject<TextInputInstance | null>
+    /** The field holds a message's new text: the button saves it. */
+    editing?: boolean
 }
 
-/** The prototype's composer, text only for now: the field and Send. */
-export function Composer({ name, draft, onDraft, onSend }: ComposerProps) {
+/** The prototype's composer, text only for now: the field and Send, or ✓ while editing. */
+export function Composer({ name, draft, onDraft, onSend, inputRef, editing = false }: ComposerProps) {
     const { theme } = useUnistyles()
     const empty = draft.trim() === ""
-    const label = name ? `Message ${name}` : "Message"
+    const label = editing ? "Edit message" : name ? `Message ${name}` : "Message"
+    const Icon = editing ? Check : Send
 
     return (
         <View style={styles.composer}>
             <TextInput
+                ref={inputRef}
                 accessibilityLabel={label}
                 placeholder={label}
                 placeholderTextColor={theme.colors.mutedForeground}
@@ -28,16 +34,16 @@ export function Composer({ name, draft, onDraft, onSend }: ComposerProps) {
             />
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Send"
+                accessibilityLabel={editing ? "Save edit" : "Send"}
                 accessibilityState={{ disabled: empty }}
                 disabled={empty}
                 onPress={onSend}
                 style={({ pressed }) => [styles.send, empty && styles.sendEmpty, pressed && styles.pressed]}
             >
-                <Send
+                <Icon
                     size={16}
                     color={empty ? theme.colors.mutedForeground : theme.colors.actionForeground}
-                    strokeWidth={1.9}
+                    strokeWidth={editing ? 2.2 : 1.9}
                 />
             </Pressable>
         </View>

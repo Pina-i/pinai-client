@@ -235,9 +235,10 @@ export function MessageItem({
                                 key={r.emoji}
                                 isSelected={r.reacted}
                                 onChange={() => vm.handleReaction(r.emoji)}
+                                isDisabled={!vm.canReact}
                                 aria-label={`React with ${r.emoji}`}
                                 className={cn(
-                                    "inline-flex cursor-pointer items-center gap-[7px] rounded-full border px-[11px] py-[3px] text-[11.5px] outline-none transition-colors duration-150",
+                                    "inline-flex cursor-pointer items-center data-[disabled]:cursor-default gap-[7px] rounded-full border px-[11px] py-[3px] text-[11.5px] outline-none transition-colors duration-150",
                                     "focus-visible:ring-2 focus-visible:ring-ring",
                                     r.reacted
                                         ? "border-acc-line bg-acc-soft text-foreground"
@@ -281,23 +282,25 @@ export function MessageItem({
                     isReactionPickerOpen ? "flex" : "hidden group-hover:flex",
                 )}
             >
-                <IconButton
-                    ref={reactionButtonRef}
-                    variant="ghost"
-                    isActive={isReactionPickerOpen}
-                    onPress={() => {
-                        if (reactionButtonRef.current) {
-                            onOpenReactionPicker(
-                                message.id,
-                                reactionButtonRef.current,
-                                vm.handleReaction,
-                            )
-                        }
-                    }}
-                    aria-label="Add reaction"
-                >
-                    <Smile className="h-4 w-4" />
-                </IconButton>
+                {vm.canReact && (
+                    <IconButton
+                        ref={reactionButtonRef}
+                        variant="ghost"
+                        isActive={isReactionPickerOpen}
+                        onPress={() => {
+                            if (reactionButtonRef.current) {
+                                onOpenReactionPicker(
+                                    message.id,
+                                    reactionButtonRef.current,
+                                    vm.handleReaction,
+                                )
+                            }
+                        }}
+                        aria-label="Add reaction"
+                    >
+                        <Smile className="h-4 w-4" />
+                    </IconButton>
+                )}
                 <IconButton variant="ghost" onPress={vm.handleReply} aria-label="Reply">
                     <Reply className="h-4 w-4" />
                 </IconButton>
@@ -313,7 +316,7 @@ export function MessageItem({
                 >
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </IconButton>
-                {vm.isOwn && (
+                {vm.canEdit && (
                     <IconButton variant="ghost" onPress={vm.startEdit} aria-label="Edit message">
                         <Pencil className="h-4 w-4" />
                     </IconButton>

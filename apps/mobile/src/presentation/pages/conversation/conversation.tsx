@@ -1,13 +1,17 @@
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
-import { BellOff, ChevronLeft, UserMinus } from "lucide-react-native"
+import { BellOff, ChevronLeft, Pencil, Reply, UserMinus } from "lucide-react-native"
 import { useRef } from "react"
 import { FlatList, Pressable, Text, View } from "react-native"
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { Button } from "@/presentation/atoms/button/button"
+import { Sheet } from "@/presentation/molecules/sheet/sheet"
 import { Composer } from "./composer"
+import { ComposerContextBar } from "./composer-context-bar"
 import { useConversationViewModel } from "./conversation.viewmodel"
+import { offersActions } from "./message-actions"
+import { MessageActionsSheet, MessageEmojiPicker } from "./message-actions-sheet"
 import { MessageRow } from "./message-row"
 import { DayLine, NoticeLine } from "./timeline-line"
 import type { TimelineRow } from "./timeline-rows"
@@ -79,22 +83,25 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     inverted
                     data={vm.rows}
                     keyExtractor={(row) => row.id}
-                    renderItem={({ item }) =>
-                        item.kind === "message" ? (
+                    renderItem={({ item }) => {
+                        if (item.kind === "day") return <DayLine label={item.label} />
+                        if (item.kind !== "message") return <NoticeLine notice={item.notice} />
+                        const actions = vm.actionsOf(item.message)
+                        return (
                             <MessageRow
                                 message={item.message}
                                 first={item.first}
                                 own={item.message.authorAddress === vm.myAddress}
                                 avatarUrl={(item.message.authorAddress && vm.avatars.get(item.message.authorAddress)) || null}
                                 isGroup={vm.isGroup}
+                                selected={vm.actions?.messageId === item.id}
                                 onRetry={vm.retry}
+                                onActions={offersActions(actions) ? vm.openActions : undefined}
+                                onToggleReaction={actions.react ? vm.react : undefined}
+                                onReply={actions.reply ? vm.startReply : undefined}
                             />
-                        ) : item.kind === "day" ? (
-                            <DayLine label={item.label} />
-                        ) : (
-                            <NoticeLine notice={item.notice} />
                         )
-                    }
+                    }}
                     keyboardDismissMode="on-drag"
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={styles.timeline}
@@ -147,15 +154,74 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     </View>
                 ) : (
                     vm.canWrite && (
-                        <Composer
-                            name={vm.name}
-                            draft={vm.draft}
-                            onDraft={vm.setDraft}
-                            onSend={vm.send}
-                        />
+                        <>
+                            {vm.editing ? (
+                                <>
+                                    <ComposerContextBar
+                                        icon={Pencil}
+                                        eyebrow="Editing"
+                                        excerpt={vm.editing.excerpt}
+                                        cancelLabel="Cancel edit"
+                                        onCancel={vm.cancelEdit}
+                                    />
+                                    {vm.editing.failed && (
+                                        <Text
+                                            accessibilityRole="alert"
+                                            accessibilityLiveRegion="polite"
+                                            style={styles.editFailed}
+                                        >
+                                            Couldn't save your edit — try again.
+                                        </Text>
+                                    )}
+                                </>
+                            ) : (
+                                vm.reply && (
+                                    <ComposerContextBar
+                                        icon={Reply}
+                                        eyebrow={`Replying to ${vm.reply.author}`}
+                                        excerpt={vm.reply.excerpt}
+                                        cancelLabel="Cancel reply"
+                                        onCancel={vm.cancelReply}
+                                    />
+                                )
+                            )}
+                            <Composer
+                                name={vm.name}
+                                draft={vm.draft}
+                                onDraft={vm.setDraft}
+                                onSend={vm.editing ? vm.saveEdit : vm.send}
+                                inputRef={vm.inputRef}
+                                editing={vm.editing !== null}
+                            />
+                        </>
                     )
                 )}
             </Animated.View>
+
+            <Sheet
+                visible={vm.actions !== null}
+                label={vm.actions?.pickingEmoji ? "React with an emoji" : "Message actions"}
+                onClose={vm.closeActions}
+            >
+                {vm.actions?.pickingEmoji ? (
+                    <MessageEmojiPicker
+                        chosen={vm.actions.chosen}
+                        onPick={vm.reactFromActions}
+                        onBack={vm.backToActions}
+                    />
+                ) : (
+                    vm.actions && (
+                        <MessageActionsSheet
+                            reactions={vm.actions.reactions}
+                            onReact={vm.reactFromActions}
+                            onMoreEmojis={vm.moreEmojis}
+                            onReply={vm.actions.reply ? vm.replyFromActions : undefined}
+                            onEdit={vm.actions.edit ? vm.editFromActions : undefined}
+                            onCopy={vm.actions.copy ? vm.copyFromActions : undefined}
+                        />
+                    )
+                )}
+            </Sheet>
         </View>
     )
 }
@@ -265,6 +331,12 @@ const styles = StyleSheet.create((theme, rt) => ({
         borderWidth: 1,
         borderColor: theme.colors.borderStrong,
         backgroundColor: theme.colors.surface2,
+    },
+    editFailed: {
+        paddingHorizontal: 14,
+        fontFamily: "DM Sans",
+        fontSize: 12,
+        color: theme.colors.dndInk,
     },
     closedText: {
         flexShrink: 1,

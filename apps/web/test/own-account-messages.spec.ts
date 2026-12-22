@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest"
 
-import { isHeldHere } from "@pinai/domain/models/own-messages"
+import { isHeldHere, isOwnMessage } from "@pinai/domain/models/own-messages"
 
 const held = [{ id: "optimistic-1" }, { id: "server-2" }]
 
@@ -21,5 +21,17 @@ describe("isHeldHere", () => {
     it("takes any other for another device's", () => {
         expect(isHeldHere(held, { messageId: "server-4", clientId: "optimistic-5" }, {})).toBe(false)
         expect(isHeldHere(undefined, { messageId: "server-4" }, {})).toBe(false)
+    })
+})
+
+describe("isOwnMessage", () => {
+    it("knows the user's message by their address, not by a display name another person shares", () => {
+        expect(isOwnMessage({ authorAddress: "alice@kauai.pinai" }, "alice@kauai.pinai")).toBe(true)
+        expect(isOwnMessage({ authorAddress: "alice@moana.social" }, "alice@kauai.pinai")).toBe(false)
+    })
+
+    it("takes a message of no known author, or no known user, for someone else's", () => {
+        expect(isOwnMessage({}, "alice@kauai.pinai")).toBe(false)
+        expect(isOwnMessage({ authorAddress: "alice@kauai.pinai" }, undefined)).toBe(false)
     })
 })

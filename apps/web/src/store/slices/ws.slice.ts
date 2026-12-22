@@ -52,8 +52,6 @@ export interface WsSlice {
         conversationKey: string,
         change: (held: ConversationTimeline<Message>) => ConversationTimeline<Message>,
     ) => void
-    /** Update a single message by id across all conversations. */
-    updateMessageById: (messageId: string, updater: (msg: Message) => Message) => void
     /**
      * Patch a single message in one conversation by id. Targeted partial
      * update for fields like `status` / `statusAt`; no-op when the
@@ -234,26 +232,6 @@ export const createWsSlice: StateCreator<AppStore, [["zustand/devtools", never]]
             },
             false,
             "ws/changeTimeline",
-        ),
-
-    updateMessageById: (messageId, updater) =>
-        set(
-            (s) => {
-                const dmMessages = { ...s.dmMessages }
-                for (const key of Object.keys(dmMessages)) {
-                    const msgs = dmMessages[key]
-                    const idx = msgs.findIndex((m) => m.id === messageId)
-                    if (idx !== -1) {
-                        const updated = [...msgs]
-                        updated[idx] = updater(updated[idx])
-                        dmMessages[key] = updated
-                        break
-                    }
-                }
-                return { dmMessages }
-            },
-            false,
-            "ws/updateMessageById",
         ),
 
     updateDmMessage: (conversationKey, messageId, patch) =>

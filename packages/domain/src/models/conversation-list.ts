@@ -1,5 +1,6 @@
 import type { ConversationRef, DmConversationSummary } from "./dm"
 import { actorUriToAddress, personName } from "./identity"
+import { isOwnMessage } from "./own-messages"
 
 /** A row of the conversation list as every client names it; how it looks is each client's. */
 export interface ConversationRow extends ConversationRef {
@@ -52,8 +53,7 @@ export function lastMessagePreview(
         else return null
     }
 
-    const isOwn = !!myAddress && last.authorAddress === myAddress
-    return isOwn ? `You: ${text}` : text
+    return isOwnMessage(last, myAddress) ? `You: ${text}` : text
 }
 
 /** A group's line where a DM previews its last message: who is in it, or that the user no longer is. */

@@ -10,24 +10,22 @@ import {
     Virtualizer,
 } from "react-aria-components"
 import { Search } from "lucide-react"
+import {
+    EMOJI_CATEGORIES,
+    type EmojiRecord,
+    matchesEmojiSearch,
+    type PickerEmoji,
+    pickerEmojis,
+} from "@pinai/domain/models/emoji-picker"
 import { cn } from "@/presentation/_libs/utils"
 
-interface CompactEmoji {
+interface CompactEmoji extends EmojiRecord {
     hexcode: string
-    label: string
-    unicode: string
     tags?: string[]
-    group?: number
     skins?: CompactEmoji[]
 }
 
-interface EmojiItem {
-    id: string
-    emoji: string
-    /** Pre-lowercased label + tags. Compared via plain .includes() for fast keystroke filtering. */
-    searchText: string
-    group: number
-}
+type EmojiItem = PickerEmoji & { id: string }
 
 // Static map → Vite emits one async chunk per locale, only the matching one is fetched.
 const localeLoaders: Record<string, () => Promise<{ default: CompactEmoji[] }>> = {
@@ -71,19 +69,7 @@ function detectLocale(): string {
 }
 
 function processEmojis(raw: CompactEmoji[]): EmojiItem[] {
-    return raw
-        .filter(
-            (e) =>
-                !e.label.startsWith("regional indicator") &&
-                e.group !== undefined &&
-                e.group !== 2,
-        )
-        .map((e) => ({
-            id: e.unicode,
-            emoji: e.unicode,
-            searchText: `${e.label} ${(e.tags ?? []).join(" ")}`.toLowerCase(),
-            group: e.group as number,
-        }))
+    return pickerEmojis(raw).map((e) => ({ ...e, id: e.emoji }))
 }
 
 // Module-level cache: first open does the fetch + parse + preprocess; every
@@ -112,24 +98,6 @@ async function loadItems(): Promise<EmojiItem[]> {
     return inFlight
 }
 
-interface CategoryDef {
-    group: number
-    label: string
-    icon: string
-}
-
-const categories: CategoryDef[] = [
-    { group: 0, label: "Smileys & Emotion", icon: "😀" },
-    { group: 1, label: "People & Body", icon: "👋" },
-    { group: 3, label: "Animals & Nature", icon: "🐶" },
-    { group: 4, label: "Food & Drink", icon: "🍔" },
-    { group: 5, label: "Travel & Places", icon: "🚗" },
-    { group: 6, label: "Activities", icon: "⚽" },
-    { group: 7, label: "Objects", icon: "💡" },
-    { group: 8, label: "Symbols", icon: "❤️" },
-    { group: 9, label: "Flags", icon: "🏁" },
-]
-
 // Stable Size instances. RA's GridLayout calls minItemSize.equals(other), so
 // the values must be Size objects, and recreating them per render thrashes
 // the layout-invalidation check.
@@ -140,7 +108,7 @@ const LAYOUT_OPTIONS = {
 
 /** Stable filter — lowercase substring match. Faster than useFilter's locale-aware contains for ~2000 emoji names. */
 function emojiFilter(textValue: string, inputValue: string): boolean {
-    return textValue.includes(inputValue.toLowerCase())
+    return matchesEmojiSearch(textValue, inputValue)
 }
 
 interface EmojiPickerProps {
@@ -188,7 +156,7 @@ export function EmojiPicker({ onEmojiSelect }: EmojiPickerProps) {
         <div className="flex w-80 flex-col gap-2 p-2">
             {/* Category strip */}
             <div className="flex gap-0.5 border-b border-line pb-1.5">
-                {categories.map((cat) => {
+                {EMOJI_CATEGORIES.map((cat) => {
                     const isActive = activeGroup === cat.group && !searchText
                     return (
                         <button

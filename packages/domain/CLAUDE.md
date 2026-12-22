@@ -930,6 +930,11 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   `receiveMessageUseCase` and the history load decrypt it like anyone's,
   and show nothing for one that doesn't decrypt (MLS never decrypts a
   device's own).
+- `isOwnMessage` — the user's own message by its author's address, never the display name another
+  person may share: whose messages `mayEdit` lets the user edit.
+- `mayEdit(message, myAddress)` — the user's own message with a text that `mayReactTo` takes: never a send under
+  way or one that didn't arrive (its id may be the client's), never an undecrypted placeholder. Both clients offer Edit
+  by it.
 
 ### models/received-message.ts
 - `receivedMessage(wire, app, source)` — the one builder for history rows
@@ -958,6 +963,14 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   message is held: history decrypting a reaction the socket folded would count
   it twice, or — its keys gone — show it as an undecryptable row. The receive,
   load and restore use cases fold through `IConversationCache.update`.
+- `mayReactTo(message)` — a message held under the IdP's id and read here: never `sending`, `failed`,
+  `undelivered` or `undecrypted`. The phone offers its reactions by it.
+
+### models/emoji-picker.ts
+- What both pickers offer of emojibase's compact data, typed by the shape they read (`EmojiRecord`: the domain can't
+  import emojibase): `pickerEmojis` drops the regional indicators, the components (group 2) and the skin tones (only
+  the base emoji is kept); `EMOJI_CATEGORIES`; `matchesEmojiSearch` (the web's filter, a substring of label and tags),
+  `searchEmojis` (trimmed, empty finds none), `emojisByCategory`.
 
 ### ports/conversation-cache.port.ts + usecases/dm/receive-message.usecase.ts
 - `IConversationCache<M>` — one conversation's timeline (`ConversationTimeline`: messages,
@@ -985,7 +998,7 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 
 - **Decrypted once, whichever path**: a message held whole (not `undecrypted`, not `editOnly`) or a reaction applied is
   never decrypted again — its keys went with the first decrypt. `inConversationTurn` (`conversation-turn.usecase.ts`)
-  runs the receive, the history load's decrypts and an edit's tries one at a time per conversation over the same
+  runs the receive, the history load's decrypts, an edit's tries and a reaction's send one at a time per conversation over the same
   cache (a `WeakMap` keyed by it), so the socket and a phone's push bringing one message at once decrypt it once.
   `LiveMessage` (`models/received-message.ts`) — what a `new_dm` and a pushed message say outside the ciphertext;
   `liveMessageOf(row)` takes a history row through the same receive.
@@ -998,6 +1011,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   left) with a session only; then `receiveMessageUseCase`. What the notice says comes from what is held: `show: false`
   for a seal that didn't open, a reaction, the account's own; else the sender, the group's name (the push's, else
   `groupNameOf`) and `noticePreview` (`null` when not decrypted).
+- `replyQuote` (`models/reply-quote.ts`) — what a reply quotes of its message: `noticePreview`'s words, so a photo sent
+  alone is quoted "📷 Photo", never an empty quote.
 - `messageNotice` — "Bob" or "Bob · Hikers", the text, "📷 Photo" / "📷 3 photos" / "📎 plan.pdf" / "📎 2 files", "New
   message" for one not decrypted. `showsMessageNotice` — never in front, nor for a conversation muted on its own or by
   "mute all" (`notificationsAt`).
@@ -1026,6 +1041,21 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   sender's MLS counter, so a ciphertext never sent leaves the members behind.
 - `retry` — `failed` in place; `undelivered` marked `resent` and sent again as a new message
   (`resent` answered, for the platform to scroll to it).
+
+### usecases/dm/react.usecase.ts
+- `reactUseCase` — the user's reaction with an emoji, added or taken back by the held message's own `reacted`:
+  folded at once under a local id (`newId`), encrypted, sent by its route (`ReactionRoute`: a group's to the group,
+  never a member's 1:1), the IdP's row id recorded in `appliedReactionIds` — so its echo is this device's own
+  (`isHeldHere`), never decrypted — and archived under it. Encrypt to record run in the conversation's turn: an echo
+  beating the send's answer waits for the id. A failure folds the inverse under a fresh id. Without a route
+  or a session nothing is shown nor encrypted (`unsent`): a ciphertext not sent leaves the members' MLS counters behind.
+
+### usecases/dm/edit-message.usecase.ts
+- `editMessageUseCase` — the user's own message, as `mayEdit` takes it, edited: the trimmed text shown at once, marked
+  edited (its time unknown, as `editedSince` reads it: the row's edit is this device's own, never decrypted), encrypted, sent in place of the old (`IDmPort.editMessage`; peers get `message_edited`) and archived
+  (`bufferEditForArchive`). An emptied or unchanged text sends nothing (`unchanged`). A failure puts the message back
+  as it was — text, edited mark, its time — unless a later edit landed meanwhile, and answers `failed`, for a screen to
+  offer the typed text again; without a session nothing changes, `failed` as well.
 
 ### usecases/dm/messaging-runtime.usecase.ts
 - `MessagingRuntime` — what a running app schedules for its conversations, every client's, shaped
@@ -1213,7 +1243,7 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   under the id its MLS ciphertext gives (`editEntryId`: the SHA-256 digest
   as a version-8 UUID), the same wherever it is met, the edited message's
   sender as its sender. A reaction is
-  its own entry under its message id (`sendReactionUseCase` answers the row),
+  its own entry under its message id (`reactUseCase` archives it under the IdP's row),
   removals included, or a removed reaction would come back.
 - `encodeArchiveEnvelope` / `decodeArchiveEnvelope` — JSON, with byte
   fields (attachment keys) written `{ $bytes: [...] }`: plain JSON turns a
