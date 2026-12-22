@@ -53,6 +53,7 @@ import { MemoryAuthSessionStore } from "@/adapters/auth/auth-session-memory.adap
 import { ExpoPkceAdapter } from "@/adapters/auth/pkce-expo.adapter"
 import { KeychainSessionTokenStore } from "@/adapters/auth/session-token-keychain.adapter"
 import { nativeArgon2id } from "@/adapters/crypto/native-argon2id"
+import { CachedFileUploadAdapter } from "@/adapters/dm/cached-file-upload.adapter"
 import { ExpoDeviceFactsAdapter } from "@/adapters/device/device-facts-expo.adapter"
 import type { CameraOutcome, PickedItem, PickOutcome } from "@/adapters/media/picked"
 import { discardPicked, readPicked } from "@/adapters/media/picked-reading"
@@ -269,6 +270,14 @@ export function getAttachmentCryptoPort(): IAttachmentCryptoPort {
 }
 
 export type { CameraOutcome, PickedItem, PickOutcome }
+
+// React Native sends a file by its uri: the ciphertext goes through the app's cache, not `@pinai/api`'s in-memory File.
+const attachmentUploadPort: Pick<IDmPort, "uploadAttachment"> = new CachedFileUploadAdapter()
+
+/** What an `AttachmentUploads<PickedItem>` sends through, with `getAttachmentCryptoPort()` and `attachmentPicking.read`. */
+export function getAttachmentUploadPort(): Pick<IDmPort, "uploadAttachment"> {
+    return attachmentUploadPort
+}
 
 /** Photos, Camera and File, and what the upload reads of a pick (a photo reduced); `discard` once the draft lets it go. */
 export const attachmentPicking = {

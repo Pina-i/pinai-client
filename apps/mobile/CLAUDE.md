@@ -292,6 +292,17 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`
   with `cachePolicy="memory"` — never a decrypted file on disk —, laid out by `imagePreviewOf`, the blurhash meanwhile.
+- **Attaching, underneath** (no screen yet; `attachmentPicking` and `getAttachmentUploadPort()` in `src/ioc`, for an
+  `AttachmentUploads<PickedItem>` with `getAttachmentCryptoPort()`): `adapters/media/pickers.ts` — Photos (Android's photo
+  picker, images only, up to the room left; no permission), Camera (its permission asked first; refused, `canAskAgain` says
+  whether Android asks again or only Settings can; named `photo-<time>.jpg`), File (any type, one, copied to the cache).
+  `picked-reading.ts` — `read`: a photo re-encoded by `expo-image-manipulator` (JPEG 0.8, 2048 px at most, never
+  enlarged — `picked.ts`'s pure rules; a GIF kept as it is), whose pixels alone are written: no EXIF, no GPS. Its size
+  and an `expo-image` blurhash (the web's components, a 32 px sample) ride in `LocalFile.preview`; an image sent as a
+  file gets one within 2048 px. `discard` deletes what the pickers left in the cache, once the draft lets it go.
+  `adapters/dm/cached-file-upload.adapter.ts` — RN's `FormData` sends a file by its uri, never bytes: the ciphertext
+  written to `cache/attachment-uploads/` (swept once a run), sent with XHR (progress, abort) as the web's form
+  (`upload-wire.ts`), deleted whatever happens.
 - **"Save your 24 words"** (`/onboarding/setup`, `pages/onboarding/setup/`): the domain's
   `setUpFirstDeviceUseCase` — a loader by stage, then the words; a start over's new words on the same
   screen ("Your new 24 words", no step line, Continue forgetting them: `dismissNewWords`); a pending key tried
