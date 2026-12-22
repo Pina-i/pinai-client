@@ -32,8 +32,10 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
 - The store (`src/store/store.ts`, the composition root): the access token in memory, the
   instance signed in to persisted through the kv-store's synchronous half; the chosen status
   (`online` at launch); the account's appearance and mutes, read from this phone's settings copy at launch.
-- **Reach**: the `(app)` group's layout holds the rail (`presentation/templates/reach/`), so it
-  stays while `home`, `conversation/[id]` and `settings` change beside it; `status` is a form sheet over them.
+- **Reach**: the rail belongs to `home` alone (`presentation/templates/reach/`), the panel beside it;
+  `conversation/[id]`, `settings` and `devices` slide in from the right, full width, over it. No rail
+  gesture: swipes belong to a message (reply) and a device row (sign out). The `(app)` stack's screens
+  are opaque, each with its own `Backdrop` (`screenLayout`); `status` is a form sheet over them.
 - **The account's look**: `presentation/_libs/appearance.ts` settles the account's settings at
   each sign-in or resume (the domain's sync) and on `settings_updated` (`setAccountSettings`: the mutes too, which
   the list shows); the Unistyles theme follows the store's palette and the system's mode; `<Motif>` defaults to the

@@ -19,7 +19,7 @@ import { MessageRow } from "./message-row"
 import { DayLine, NoticeLine } from "./timeline-line"
 import type { TimelineRow } from "./timeline-rows"
 
-/** A conversation beside the rail, as the prototype's thread: its head, the timeline from the bottom, the composer. */
+/** A conversation, full width over the home, as the prototype's thread: its head, the timeline from the bottom, the composer. */
 export function ConversationPage({ conversationId }: { conversationId: string }) {
     const listRef = useRef<FlatList<TimelineRow<CachedTimelineMessage>>>(null)
     const vm = useConversationViewModel(conversationId, listRef)
