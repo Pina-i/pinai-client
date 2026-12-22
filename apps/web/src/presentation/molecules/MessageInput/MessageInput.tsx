@@ -84,10 +84,10 @@ export const MessageInput = memo(function MessageInput({
         return () => cancelAnimationFrame(id)
     }, [emojiOpen, gifOpen])
 
-    // Decide between progress-row strip (any upload mid-flight) and chip strip
+    // Decide between progress-row strip (any upload mid-flight or failed) and chip strip
     // (everything ready). Empty string short-circuits the whole strip.
     const stripMode: "uploading" | "ready" | "none" =
-        vm.pending.length === 0 ? "none" : vm.isUploading ? "uploading" : "ready"
+        vm.pending.length === 0 ? "none" : vm.isUploading || vm.hasFailedUpload ? "uploading" : "ready"
 
     const composerPlaceholder = vm.isUploading
         ? `Uploading ${vm.uploadingCount} file${vm.uploadingCount === 1 ? "" : "s"}…`

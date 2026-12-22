@@ -45,6 +45,7 @@ export interface MessageInputViewModel {
     /** True while any pending attachment is mid-upload. Send is blocked. */
     isUploading: boolean
     uploadingCount: number
+    hasFailedUpload: boolean
     /** True when send has been invoked and the parent's onSend is awaiting. */
     isSending: boolean
     canSend: boolean
@@ -84,6 +85,7 @@ export function useMessageInputViewModel(args: UseMessageInputViewModelArgs): Me
 
     const uploadingCount = draftUploadingCount(pending)
     const isUploading = uploadingCount > 0
+    const hasFailedUpload = pending.some((p) => p.stage.kind === "failed")
     const canSend = !isSending && draftCanSend(pending, value)
 
     function setValue(next: string) {
@@ -156,6 +158,7 @@ export function useMessageInputViewModel(args: UseMessageInputViewModelArgs): Me
         pending,
         isUploading,
         uploadingCount,
+        hasFailedUpload,
         isSending,
         canSend,
         pickedFileInputRef,
