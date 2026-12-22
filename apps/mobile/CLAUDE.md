@@ -340,7 +340,15 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   drags it away (closing past 15 % of the height or on a flick, the background fading, else springing back). It grows
   from where the tapped image is drawn and shrinks back to where the one shown is, if still on screen; one without its
   key's size (another shape in the conversation), or not measured, fades. `ReduceMotion.System` throughout. The maths
-  in `viewer-geometry.ts` (pure, specced). Save and Share (34b) go in its foot, under the text.
+  in `viewer-geometry.ts` (pure, specced). Its foot, under the text, has Save and Share (`use-image-export.ts`): off
+  until the image on screen has loaded, one at a time; the bytes are its `data:` URI's (`dataUriBytes`), named by
+  `viewer-export.ts`'s `exportName` (the key's real name, else `image-<yyyymmdd-hhmmss>`, the type's extension), which
+  also words the outcome ("Saved to your gallery" for 2 s, announced; a refusal with "Open settings" once Android won't
+  ask; the failures). `imageExport` in `src/ioc` (`adapters/media/image-export.ts`): a save writes `cache/saving/<uuid>/`,
+  hands it to `expo-media-library` and deletes it at once — from Android 11 into the album "Pīna'i" with no permission
+  (MediaStore), before it with `WRITE_EXTERNAL_STORAGE` into Pictures (an album would be found by reading the library),
+  on iOS add-only into the library; a share empties `cache/shared/`, writes there and opens the share sheet
+  (`expo-sharing`, its type), the file left for the receiving app. The root layout empties both at launch.
 - `molecules/sheet` — a sheet from the bottom over a `Modal` (a question: the start over's confirmation, the password asked
   again); never for the words, which a `Modal`'s own window would leave capturable.
 - `molecules/words-card` — the 24 words in two numbered columns, blurred until "Show words" (a `filter` blur, which
@@ -353,6 +361,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   its switch. `app.config.ts` blocks the storage and photos permissions `expo-screen-capture` declares to detect
   screenshots before Android 14 (the app only blocks them, and the pickers need neither); `DETECT_SCREEN_CAPTURE` must stay — from Android 14 the
   library registers its detector as it loads, and the app fails to start without it ("Permission Denial").
+  `expo-media-library`'s plugin asks no reads (`granularPermissions: []`), `READ_MEDIA_VISUAL_USER_SELECTED` blocked
+  too: saving needs none of them. `expo-sharing` has no plugin: it's for receiving shares.
 
 ## iOS
 
