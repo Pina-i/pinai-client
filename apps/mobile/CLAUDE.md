@@ -301,10 +301,15 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   editing, the strip hides and its uploads go on, back when the edit ends. A sent photo shows at once: the plaintext its
   upload read (a photo's, up to `SEED_MAX_BYTES`, `worthSeeding`) is held while it waits, and put in the image cache
   (`AttachmentCache.put`) under its key's id as the message goes — never a file's, nor one removed or not ready.
+  A tap on a loaded image (`AttachmentImage`'s `onOpen`, with where it is drawn; a screen reader's "Open image" on the
+  message, its first) opens `organisms/image-viewer` over the page: the message's images (`messageImages`,
+  `message-images.ts`), its author, time, text and "(edited)" as the row shows them (`viewer` in the view model, gone
+  with its message). A long press on an image is still the message's, the swipe to reply still the row's.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`
   with `cachePolicy="memory"` — never a decrypted file on disk —, laid out by `imagePreviewOf`, the blurhash meanwhile.
+  `on-screen-images.ts`: where each one is drawn now (`measureAttachmentImage`), for the viewer to shrink back to.
 - **Attaching, underneath** (the conversation's composer uses it; `attachmentPicking` and `getAttachmentUploadPort()` in `src/ioc`, for an
   `AttachmentUploads<PickedItem>` with `getAttachmentCryptoPort()`): `adapters/media/pickers.ts` — Photos (Android's photo
   picker, images only, up to the room left; no permission), Camera (its permission asked first; refused, `canAskAgain` says
@@ -326,6 +331,16 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   `models/emoji-picker`; imported on first open, `emoji-set.ts`), `onPick(emoji)`, `chosen` marked: a search field, a
   button per category jumping to it (the one in view marked), a virtualized grid of rows (`emoji-grid.ts`: 6–8 columns
   of 44 dp at least, headings, fixed heights for `getItemLayout`), "No emoji found". Fills its parent.
+- `organisms/image-viewer` — a message's images full screen (`ViewedMessage`), a transparent `Modal` of its own (no
+  route; Android's back closes), black whatever the theme: ✕, the author's avatar, name and time, "2 / 3"; under it the
+  text, 4 lines until a tap (then scrollable), "(edited)"; a tap on the image hides or shows them, fading. Each page
+  (`viewer-page.tsx`, the current one and its neighbours only) through `useAttachmentImage`: nothing opened twice, the
+  blurhash meanwhile, a GIF animated. `use-viewer-motion.ts`, worklets only: pinch to 4× about the fingers, double tap
+  to 2.5× on the point or back, pan clamped to the image's edges; unzoomed, a horizontal swipe pages, a vertical one
+  drags it away (closing past 15 % of the height or on a flick, the background fading, else springing back). It grows
+  from where the tapped image is drawn and shrinks back to where the one shown is, if still on screen; one without its
+  key's size (another shape in the conversation), or not measured, fades. `ReduceMotion.System` throughout. The maths
+  in `viewer-geometry.ts` (pure, specced). Save and Share (34b) go in its foot, under the text.
 - `molecules/sheet` — a sheet from the bottom over a `Modal` (a question: the start over's confirmation, the password asked
   again); never for the words, which a `Modal`'s own window would leave capturable.
 - `molecules/words-card` — the 24 words in two numbered columns, blurred until "Show words" (a `filter` blur, which
