@@ -54,6 +54,9 @@ import { ExpoPkceAdapter } from "@/adapters/auth/pkce-expo.adapter"
 import { KeychainSessionTokenStore } from "@/adapters/auth/session-token-keychain.adapter"
 import { nativeArgon2id } from "@/adapters/crypto/native-argon2id"
 import { ExpoDeviceFactsAdapter } from "@/adapters/device/device-facts-expo.adapter"
+import type { CameraOutcome, PickedItem, PickOutcome } from "@/adapters/media/picked"
+import { discardPicked, readPicked } from "@/adapters/media/picked-reading"
+import { pickFile, pickPhotos, takePhoto } from "@/adapters/media/pickers"
 import { nativeMlsEngine } from "@/adapters/mls/native-engine"
 import { accountStoreNames } from "@/adapters/storage/account-store-names"
 import { inProcessLock } from "@/adapters/storage/in-process-lock"
@@ -263,6 +266,17 @@ export function getGroupPort(): IGroupPort {
 
 export function getAttachmentCryptoPort(): IAttachmentCryptoPort {
     return attachmentCryptoPort
+}
+
+export type { CameraOutcome, PickedItem, PickOutcome }
+
+/** Photos, Camera and File, and what the upload reads of a pick (a photo reduced); `discard` once the draft lets it go. */
+export const attachmentPicking = {
+    pickPhotos,
+    takePhoto,
+    pickFile,
+    read: readPicked,
+    discard: discardPicked,
 }
 
 export function getStartOverPort(): IStartOverPort {
