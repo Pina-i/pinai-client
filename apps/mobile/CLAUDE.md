@@ -287,12 +287,23 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   once, the bubble showing the new text; a `failed` answer comes back to the edit with the text typed and "Couldn't save
   your edit — try again.". The draft, the reply and the edit are `composer-state.ts`'s reducer: an edit and a reply
   replace each other, the draft typed before an edit comes back when it ends — saved, cancelled, or its message gone or
-  no longer editable. No typing indicator or attaching yet.
+  no longer editable. No typing indicator yet.
+  Attaching (`attachments.viewmodel.ts`, the domain's `AttachmentUploads<PickedItem>`; `composer-attachments.ts`, its pure
+  wording): the 📎 left of the field ("Attach"; not while editing) opens `attachment-sheet.tsx` in `molecules/sheet` —
+  Photos (up to the room left), Camera, File; with 5 held each row says there's no room. The sheet closes before the
+  picker opens (`AFTER_SHEET_MS`, `molecules/sheet`). Each pick uploads at once; `attachment-strip.tsx` above the reply or
+  edit bar: a photo's thumbnail (`expo-image`, memory only) or a file's icon, name and size, "Preparing…" until the
+  upload's first progress then a bar, a failed tile red and itself Retry, ✕ on each ("Remove <name>", "Retry <name>").
+  Under it, what a pick refused (the domain's `refusalLines`), the camera refused ("Open settings" once Android stopped
+  asking) or a picker that didn't open, until the next attachment action. Send per the domain's `canSend`, the reply
+  kept; the strip emptied as the message goes (`draftToSend`). The picked files are discarded once the draft lets them
+  go — removed, sent, or the page unmounted (another conversation, back), its uploads aborted —, never before. While
+  editing, the strip hides and its uploads go on, back when the edit ends.
 - **Images** (`molecules/attachment-image`, `hooks/use-attachment-image.ts`, `_libs/attachment-images.ts`): the domain's
   `AttachmentCache` over `openAttachmentUseCase` (`NobleAttachmentCryptoAdapter`, `getAttachmentCryptoPort()`), 32 MB of
   plaintext kept as `data:` URIs (`_libs/data-uri.ts`), in memory only, cleared when the account changes; `expo-image`
   with `cachePolicy="memory"` — never a decrypted file on disk —, laid out by `imagePreviewOf`, the blurhash meanwhile.
-- **Attaching, underneath** (no screen yet; `attachmentPicking` and `getAttachmentUploadPort()` in `src/ioc`, for an
+- **Attaching, underneath** (the conversation's composer uses it; `attachmentPicking` and `getAttachmentUploadPort()` in `src/ioc`, for an
   `AttachmentUploads<PickedItem>` with `getAttachmentCryptoPort()`): `adapters/media/pickers.ts` — Photos (Android's photo
   picker, images only, up to the room left; no permission), Camera (its permission asked first; refused, `canAskAgain` says
   whether Android asks again or only Settings can; named `photo-<time>.jpg`), File (any type, one, copied to the cache).

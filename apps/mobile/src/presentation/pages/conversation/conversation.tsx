@@ -7,6 +7,8 @@ import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { Button } from "@/presentation/atoms/button/button"
 import { Sheet } from "@/presentation/molecules/sheet/sheet"
+import { AttachmentSheet } from "./attachment-sheet"
+import { AttachmentStrip } from "./attachment-strip"
 import { Composer } from "./composer"
 import { ComposerContextBar } from "./composer-context-bar"
 import { useConversationViewModel } from "./conversation.viewmodel"
@@ -155,6 +157,15 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                 ) : (
                     vm.canWrite && (
                         <>
+                            {!vm.editing && (
+                                <AttachmentStrip
+                                    draft={vm.attachments.draft}
+                                    notice={vm.attachments.notice}
+                                    onRemove={vm.attachments.remove}
+                                    onRetry={vm.attachments.retry}
+                                    onOpenSettings={vm.attachments.openSettings}
+                                />
+                            )}
                             {vm.editing ? (
                                 <>
                                     <ComposerContextBar
@@ -190,6 +201,8 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                                 draft={vm.draft}
                                 onDraft={vm.setDraft}
                                 onSend={vm.editing ? vm.saveEdit : vm.send}
+                                canSend={vm.canSend}
+                                onAttach={vm.editing ? undefined : vm.attachments.open}
                                 inputRef={vm.inputRef}
                                 editing={vm.editing !== null}
                             />
@@ -197,6 +210,17 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     )
                 )}
             </Animated.View>
+
+            <Sheet
+                visible={vm.attachments.choosing}
+                label="Attach"
+                onClose={vm.attachments.close}
+            >
+                <AttachmentSheet
+                    room={vm.attachments.room}
+                    onChoose={vm.attachments.choose}
+                />
+            </Sheet>
 
             <Sheet
                 visible={vm.actions !== null}
