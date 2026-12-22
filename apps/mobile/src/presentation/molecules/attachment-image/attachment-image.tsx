@@ -1,9 +1,11 @@
 import type { AttachmentBlobKey } from "@pinai/domain/models/e2ee"
 import { imagePreviewOf } from "@pinai/domain/models/image-preview"
 import { Image } from "expo-image"
-import { Text, View } from "react-native"
+import { useEffect, useRef } from "react"
+import { Pressable, type PressableInstance, Text } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import { useAttachmentImage } from "@/presentation/hooks/use-attachment-image"
+import { showsOnScreen, type WindowFrame } from "./on-screen-images"
 
 const MAX_WIDTH = 280
 const MAX_HEIGHT = 320
@@ -12,23 +14,43 @@ const FRAME = { width: 240, height: 180 }
 
 interface AttachmentImageProps {
     attachmentKey: AttachmentBlobKey
+    /** A tap on the image once it has loaded, with where it is drawn. */
+    onOpen?: (frame: WindowFrame | null) => void
+    onLongPress?: () => void
 }
 
 /**
  * An image a message carried, decrypted on the phone: laid out at the size its key gives before it loads, its blurhash
  * meanwhile. Never cached on disk: it is plaintext.
  */
-export function AttachmentImage({ attachmentKey }: AttachmentImageProps) {
+export function AttachmentImage({ attachmentKey, onOpen, onLongPress }: AttachmentImageProps) {
     const { uri, failed } = useAttachmentImage(attachmentKey)
     const preview = imagePreviewOf(attachmentKey)
     const box = preview ?? FRAME
     const width = Math.min(box.width, MAX_WIDTH, (MAX_HEIGHT * box.width) / box.height)
+    const ref = useRef<PressableInstance>(null)
+    const id = attachmentKey.id
+    const openable = uri !== null && onOpen !== undefined
+
+    useEffect(() => showsOnScreen(id, ref), [id])
+
+    const open = () => (ref.current ? ref.current.measureInWindow((x, y, width, height) => onOpen?.({ x, y, width, height })) : onOpen?.(null))
 
     return (
-        <View
+        <Pressable
+            ref={ref}
             accessible
-            accessibilityRole="image"
-            accessibilityLabel={failed ? `${attachmentKey.original_filename}, couldn't be loaded` : attachmentKey.original_filename}
+            accessibilityRole={openable ? "button" : "image"}
+            accessibilityLabel={
+                failed
+                    ? `${attachmentKey.original_filename}, couldn't be loaded`
+                    : openable
+                      ? `Open image, ${attachmentKey.original_filename}`
+                      : attachmentKey.original_filename
+            }
+            // As the image's own press, it would keep the message's long press from firing: passed on.
+            onLongPress={onLongPress}
+            onPress={openable ? open : undefined}
             style={[styles.frame, { width, aspectRatio: box.width / box.height }]}
         >
             {preview?.blurhash && (
@@ -48,7 +70,7 @@ export function AttachmentImage({ attachmentKey }: AttachmentImageProps) {
                 />
             )}
             {failed && <Text style={styles.failed}>This image couldn't be loaded</Text>}
-        </View>
+        </Pressable>
     )
 }
 

@@ -7,6 +7,7 @@ import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { Button } from "@/presentation/atoms/button/button"
 import { Sheet } from "@/presentation/molecules/sheet/sheet"
+import { ImageViewer } from "@/presentation/organisms/image-viewer/image-viewer"
 import { AttachmentSheet } from "./attachment-sheet"
 import { AttachmentStrip } from "./attachment-strip"
 import { Composer } from "./composer"
@@ -101,6 +102,7 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                                 onActions={offersActions(actions) ? vm.openActions : undefined}
                                 onToggleReaction={actions.react ? vm.react : undefined}
                                 onReply={actions.reply ? vm.startReply : undefined}
+                                onOpenImage={vm.openImage}
                             />
                         )
                     }}
@@ -246,6 +248,14 @@ export function ConversationPage({ conversationId }: { conversationId: string })
                     )
                 )}
             </Sheet>
+
+            {vm.viewer && (
+                <ImageViewer
+                    key={vm.viewer.key}
+                    message={vm.viewer}
+                    onClose={vm.closeImage}
+                />
+            )}
         </View>
     )
 }

@@ -11,7 +11,9 @@ import { scheduleOnRN } from "react-native-worklets"
 import { Avatar } from "@/presentation/atoms/avatar/avatar"
 import { timeOfDay } from "@/presentation/_libs/message-time"
 import { AttachmentImage } from "@/presentation/molecules/attachment-image/attachment-image"
+import type { WindowFrame } from "@/presentation/molecules/attachment-image/on-screen-images"
 import { tint } from "@/theme/tint"
+import { messageImages } from "./message-images"
 
 const REPLY_AT = 64
 
@@ -31,6 +33,8 @@ interface MessageRowProps {
     onToggleReaction?: (messageId: string, emoji: string) => void
     /** A swipe to the right replies to it; absent where replying isn't offered. */
     onReply?: (messageId: string) => void
+    /** A tap on one of its images opens it full screen, growing from `frame`. */
+    onOpenImage?: (messageId: string, attachmentId: string, frame: WindowFrame | null) => void
 }
 
 /** A message as the prototype's thread draws it: avatar, author in the serif, time, text, then what came with it. */
@@ -45,6 +49,7 @@ export const MessageRow = memo(function MessageRow({
     onActions,
     onToggleReaction,
     onReply,
+    onOpenImage,
 }: MessageRowProps) {
     const { theme } = useUnistyles()
     const swipe = useSwipeToReply(message.id, onReply)
@@ -52,6 +57,7 @@ export const MessageRow = memo(function MessageRow({
     const showRetry = own && awaitsResend(message)
     const undelivered = own && (message.status === "failed" || message.status === "undelivered")
     const files = (message.attachments ?? []).map((attachment) => ({ attachment, key: message.attachmentKeys?.[attachment.id] }))
+    const firstImage = messageImages(message)[0]?.id
     const reactions = message.reactions?.filter((reaction) => reaction.count > 0) ?? []
     const label = [
         `${message.author}, ${time}`,
@@ -67,6 +73,7 @@ export const MessageRow = memo(function MessageRow({
     const actions = [
         ...(onActions ? [{ name: "messageActions", label: "Message actions" }] : []),
         ...(onReply ? [{ name: "reply", label: "Reply" }] : []),
+        ...(onOpenImage && firstImage ? [{ name: "openImage", label: "Open image" }] : []),
     ]
 
     return (
@@ -103,6 +110,7 @@ export const MessageRow = memo(function MessageRow({
                             onAccessibilityAction={(event) => {
                                 if (event.nativeEvent.actionName === "messageActions") onActions?.(message.id)
                                 if (event.nativeEvent.actionName === "reply") onReply?.(message.id)
+                                if (event.nativeEvent.actionName === "openImage" && firstImage) onOpenImage?.(message.id, firstImage, null)
                             }}
                             onLongPress={onActions && (() => onActions(message.id))}
                         >
@@ -144,6 +152,8 @@ export const MessageRow = memo(function MessageRow({
                                     <AttachmentImage
                                         key={attachment.id}
                                         attachmentKey={key}
+                                        onOpen={onOpenImage && ((frame) => onOpenImage(message.id, attachment.id, frame))}
+                                        onLongPress={onActions && (() => onActions(message.id))}
                                     />
                                 ) : (
                                     <View
