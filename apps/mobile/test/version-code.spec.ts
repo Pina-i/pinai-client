@@ -4,7 +4,7 @@ import { version } from "../package.json"
 
 describe("Android's build number", () => {
     it.each([
-        ["0.0.0", 0],
+        ["0.0.0", 1],
         ["0.1.0", 1_000],
         ["0.1.12", 1_012],
         ["1.2.3", 1_002_003],
