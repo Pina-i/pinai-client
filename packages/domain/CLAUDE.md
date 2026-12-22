@@ -521,7 +521,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 - `AttachmentCache` — the attachments an app opened, decrypted, by id: downloaded and opened once however
   many ask, past a budget the least recently used let go but never one held on screen, all of it on
   `clear` (an account change), a load under way included. `AttachmentUrls` is how a platform shows bytes:
-  the web's object URLs, the phone's `data:` URIs.
+  the web's object URLs, the phone's `data:` URIs. `put` — plaintext the app holds already (the phone's photo
+  it just sent) shown without a download; never over one opened or opening.
 
 ### lib/bytes.ts
 - Base64 ↔ bytes, `base64url` for JWS/JWK and padded `base64` elsewhere

@@ -78,6 +78,31 @@ describe("the attachment cache", () => {
         expect(cache.url("b")).toBeNull()
     })
 
+    it("answers bytes put in at once, never opening them, and counts them in its budget", async () => {
+        const { cache, open, revoked } = setUp()
+        const a = await cache.load(key("a"))
+        await cache.load(key("b"))
+        cache.put("c", new Uint8Array(40), "image/jpeg")
+        expect(cache.url("c")).toBe("blob:3")
+        expect(await cache.load(key("c"))).toBe("blob:3")
+        expect(open).toHaveBeenCalledTimes(2)
+        expect(revoked).toEqual([a])
+    })
+
+    it("keeps what it opened, or is opening, over bytes put in under the same id", async () => {
+        const { cache, open } = setUp()
+        const a = await cache.load(key("a"))
+        cache.put("a", new Uint8Array(40), "image/jpeg")
+        expect(cache.url("a")).toBe(a)
+        let finish!: (bytes: Uint8Array<ArrayBuffer>) => void
+        open.mockImplementationOnce(() => new Promise<Uint8Array<ArrayBuffer>>((resolve) => (finish = resolve)))
+        const pending = cache.load(key("b"))
+        cache.put("b", new Uint8Array(40), "image/jpeg")
+        expect(cache.url("b")).toBeNull()
+        finish(new Uint8Array(40))
+        expect(await pending).toBe("blob:2")
+    })
+
     it("lets go of everything when cleared, a load under way included", async () => {
         const { cache, open, revoked } = setUp()
         const a = await cache.load(key("a"))
