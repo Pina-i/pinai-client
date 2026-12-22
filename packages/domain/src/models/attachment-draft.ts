@@ -1,0 +1,96 @@
+import type { Attachment } from "./dm"
+import type { AttachmentBlobKey } from "./e2ee"
+
+/** The IdP's default `ATTACHMENT_MAX_FILES_PER_MESSAGE`. */
+export const MAX_ATTACHMENTS_PER_MESSAGE = 5
+
+/** What a draft needs of a picked file; each platform keeps its own handle on it (a browser `File`, a picker's uri). */
+export interface DraftFile {
+    name: string
+    size: number
+}
+
+export type DraftStage =
+    { kind: "uploading"; progress: number } | { kind: "ready"; attachment: Attachment; key: AttachmentBlobKey } | { kind: "failed"; reason: string }
+
+export interface DraftAttachment<F extends DraftFile = DraftFile> {
+    /** This device's own id for it, until the IdP's comes. */
+    localId: string
+    file: F
+    stage: DraftStage
+}
+
+/** The attachments a message being written carries, in the order they were added. */
+export type AttachmentDraft<F extends DraftFile = DraftFile> = readonly DraftAttachment<F>[]
+
+export type DraftRefusal = "too-many"
+
+export interface AddedToDraft<F extends DraftFile> {
+    draft: AttachmentDraft<F>
+    added: DraftAttachment<F>[]
+    refused: { file: F; reason: DraftRefusal }[]
+}
+
+/** Files added, each uploading from 0, as many as the message has room for: the rest refused, for the screen to say. */
+export function addToDraft<F extends DraftFile>(draft: AttachmentDraft<F>, files: readonly F[], newId: () => string): AddedToDraft<F> {
+    const room = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - draft.length)
+    const added = files.slice(0, room).map((file) => ({ localId: newId(), file, stage: { kind: "uploading", progress: 0 } as DraftStage }))
+    const refused = files.slice(room).map((file) => ({ file, reason: "too-many" as const }))
+    return { draft: added.length > 0 ? [...draft, ...added] : draft, added, refused }
+}
+
+function withStage<F extends DraftFile>(draft: AttachmentDraft<F>, localId: string, change: (stage: DraftStage) => DraftStage): AttachmentDraft<F> {
+    const index = draft.findIndex((a) => a.localId === localId)
+    if (index < 0) return draft
+    const stage = change(draft[index].stage)
+    if (stage === draft[index].stage) return draft
+    const next = [...draft]
+    next[index] = { ...draft[index], stage }
+    return next
+}
+
+/** An upload's progress, 0..1; only while it uploads. */
+export function uploadProgressed<F extends DraftFile>(draft: AttachmentDraft<F>, localId: string, progress: number): AttachmentDraft<F> {
+    const clamped = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0))
+    return withStage(draft, localId, (stage) =>
+        stage.kind === "uploading" && stage.progress !== clamped ? { kind: "uploading", progress: clamped } : stage
+    )
+}
+
+export function uploadReady<F extends DraftFile>(
+    draft: AttachmentDraft<F>,
+    localId: string,
+    attachment: Attachment,
+    key: AttachmentBlobKey
+): AttachmentDraft<F> {
+    return withStage(draft, localId, (stage) => (stage.kind === "uploading" ? { kind: "ready", attachment, key } : stage))
+}
+
+export function uploadFailed<F extends DraftFile>(draft: AttachmentDraft<F>, localId: string, reason: string): AttachmentDraft<F> {
+    return withStage(draft, localId, (stage) => (stage.kind === "uploading" ? { kind: "failed", reason } : stage))
+}
+
+/** A failed upload back to uploading, from 0. */
+export function retryUpload<F extends DraftFile>(draft: AttachmentDraft<F>, localId: string): AttachmentDraft<F> {
+    return withStage(draft, localId, (stage) => (stage.kind === "failed" ? { kind: "uploading", progress: 0 } : stage))
+}
+
+export function removeFromDraft<F extends DraftFile>(draft: AttachmentDraft<F>, localId: string): AttachmentDraft<F> {
+    return draft.some((a) => a.localId === localId) ? draft.filter((a) => a.localId !== localId) : draft
+}
+
+export function uploadingCount(draft: AttachmentDraft): number {
+    return draft.filter((a) => a.stage.kind === "uploading").length
+}
+
+/** Some text, or an attachment ready; never while one still uploads. */
+export function canSend(draft: AttachmentDraft, text: string): boolean {
+    if (uploadingCount(draft) > 0) return false
+    return text.trim().length > 0 || draft.some((a) => a.stage.kind === "ready")
+}
+
+/** What a send carries: the ready attachments' ids and their keys, aligned. */
+export function draftToSend(draft: AttachmentDraft): { attachmentIds: string[]; attachmentKeys: AttachmentBlobKey[] } {
+    const ready = draft.flatMap((a) => (a.stage.kind === "ready" ? [a.stage] : []))
+    return { attachmentIds: ready.map((r) => r.attachment.id), attachmentKeys: ready.map((r) => r.key) }
+}

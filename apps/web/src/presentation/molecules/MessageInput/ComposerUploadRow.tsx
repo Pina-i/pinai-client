@@ -17,12 +17,13 @@ interface ComposerUploadRowProps {
 export function ComposerUploadRow({ pending, onRemove }: ComposerUploadRowProps) {
     const ext = extensionBadge(pending.file.name)
     const sizeLabel = formatBytes(pending.file.size)
-    const pct = Math.round(pending.progress * 100)
-    const isDone = !!pending.attachment
-    const hasError = !!pending.error
+    const { stage } = pending
+    const pct = stage.kind === "uploading" ? Math.round(stage.progress * 100) : 100
+    const isDone = stage.kind === "ready"
+    const hasError = stage.kind === "failed"
 
-    const rightLabel = hasError
-        ? pending.error
+    const rightLabel = stage.kind === "failed"
+        ? stage.reason
         : isDone
           ? `${sizeLabel} · done`
           : `${pct}% · ${sizeLabel}`

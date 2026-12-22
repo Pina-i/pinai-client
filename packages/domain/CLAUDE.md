@@ -16,7 +16,7 @@ an index: most of the models, ports and use cases are exactly what their
 names say, and listing all fifty-odd would age badly and help nobody.
 
 `tsconfig.json` explains the one compromise: `DOM` is in `lib` because `URL`,
-`URLSearchParams`, `AbortSignal`, `atob`, `TextEncoder` / `TextDecoder` and the
+`URLSearchParams`, `AbortSignal` / `AbortController`, `atob`, `TextEncoder` / `TextDecoder` and the
 timers (`setTimeout` / `clearTimeout`: `ShareWait`) have no smaller lib to come from.
 They are the entire platform surface this package assumes — all present in browsers,
 on Hermes and in Node —, and eslint blocks the browser-only globals that admitting
@@ -1041,6 +1041,18 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   sender's MLS counter, so a ciphertext never sent leaves the members behind.
 - `retry` — `failed` in place; `undelivered` marked `resent` and sent again as a new message
   (`resent` answered, for the platform to scroll to it).
+
+### models/attachment-draft.ts + usecases/dm/attachment-uploads.usecase.ts
+- The attachments of the message being written, every client's strip. `AttachmentDraft` — in the order
+  added, each under a local id with the platform's own file (`DraftFile`: a name and a size, the rest
+  the screen's), `uploading` (0..1), `ready` (the IdP's row and its `AttachmentBlobKey`) or `failed` (a
+  reason). `addToDraft` — up to `MAX_ATTACHMENTS_PER_MESSAGE` (5, the IdP's default), the rest refused
+  for the screen to say; `canSend` — text or one ready, none uploading; `draftToSend` — the ready ones'
+  ids and keys, aligned.
+- `AttachmentUploads` — one screen's draft: each file added is read (`read`, the platform's) and goes
+  through `uploadEncryptedAttachmentUseCase` on its own, the session read as it starts; `cancel` aborts
+  one under way silently or takes a finished one off, `retry`, `clear` after a send; `subscribe` /
+  `snapshot`. The transport is the platform's (`Pick<IDmPort, "uploadAttachment">`).
 
 ### usecases/dm/react.usecase.ts
 - `reactUseCase` — the user's reaction with an emoji, added or taken back by the held message's own `reacted`:

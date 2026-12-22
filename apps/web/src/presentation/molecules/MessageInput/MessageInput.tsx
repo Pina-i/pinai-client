@@ -1,6 +1,7 @@
 import { Plus, Reply, Send, Smile, X } from "lucide-react"
 import { memo, useEffect, useRef, useState, type RefObject } from "react"
 import { Input, TextField } from "react-aria-components"
+import { MAX_ATTACHMENTS_PER_MESSAGE } from "@pinai/domain/models/attachment-draft"
 import { IconButton } from "@/presentation/atoms/IconButton/IconButton"
 import { EmojiPickerPopover } from "@/presentation/molecules/EmojiPickerPopover/EmojiPickerPopover"
 import { GifPopover } from "@/presentation/molecules/GifPopover/GifPopover"
@@ -8,11 +9,7 @@ import { Popover } from "@/presentation/molecules/Popover/Popover"
 import { cn } from "@/presentation/_libs/utils"
 import { ComposerChipRow } from "./ComposerChipRow"
 import { ComposerUploadRow } from "./ComposerUploadRow"
-import {
-    MAX_ATTACHMENTS_PER_MESSAGE,
-    useMessageInputViewModel,
-    type MessageInputHandle,
-} from "./MessageInput.viewmodel"
+import { useMessageInputViewModel, type MessageInputHandle } from "./MessageInput.viewmodel"
 
 interface MessageInputProps {
     placeholder: string
@@ -92,9 +89,8 @@ export const MessageInput = memo(function MessageInput({
     const stripMode: "uploading" | "ready" | "none" =
         vm.pending.length === 0 ? "none" : vm.isUploading ? "uploading" : "ready"
 
-    const inFlightCount = vm.pending.filter((p) => !p.attachment && !p.error).length
     const composerPlaceholder = vm.isUploading
-        ? `Uploading ${inFlightCount} file${inFlightCount === 1 ? "" : "s"}…`
+        ? `Uploading ${vm.uploadingCount} file${vm.uploadingCount === 1 ? "" : "s"}…`
         : placeholder
 
     const hasTray = !!replyTo || stripMode !== "none"

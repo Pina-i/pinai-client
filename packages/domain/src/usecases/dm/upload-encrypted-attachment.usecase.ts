@@ -28,7 +28,7 @@ export interface UploadEncryptedAttachmentParams {
  *    `imageProbe` reads them.
  */
 export async function uploadEncryptedAttachmentUseCase(
-    dmPort: IDmPort,
+    dmPort: Pick<IDmPort, "uploadAttachment">,
     attachmentCrypto: IAttachmentCryptoPort,
     params: UploadEncryptedAttachmentParams,
     imageProbe?: IImageProbePort,
