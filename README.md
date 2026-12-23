@@ -92,6 +92,9 @@ HTTP on one port of the server, and your reverse proxy serves it over HTTPS at i
 domain. It signs people in to any Pīna'i instance: an instance registers no app, it
 reads the document the app publishes, `https://your.domain/oauth-client.json`.
 
+The image is the simplest way: it writes that document itself. The same files are also
+in each release as an archive, to [serve without Docker](#without-docker).
+
 You need:
 
 - a Linux server, amd64 or arm64, with Docker and its Compose plugin;
@@ -203,6 +206,94 @@ to this app.
 version; `PINAI_WEB_VERSION` in `.env` runs another one. There is nothing to back
 up: the app keeps nothing on the server.
 
+### Without Docker
+
+The app is only files, so any web server can serve them, over HTTPS and at the root of
+a domain, not under a path. They are in `Pinai-web.zip`, on the
+[latest release](https://github.com/Pina-i/pinai-client/releases/latest).
+
+**1. Unzip it** where your web server reads its files:
+
+```bash
+curl -LO https://github.com/Pina-i/pinai-client/releases/latest/download/Pinai-web.zip
+unzip Pinai-web.zip -d /srv/pinai-web
+```
+
+**2. Name your domain** in `oauth-client.json`, made from the example beside it. Put
+yours in place of `app.your-domain.org`, in lower case:
+
+```bash
+cd /srv/pinai-web
+sed 's/app\.example\.org/app.your-domain.org/g' oauth-client.example.json > oauth-client.json
+```
+
+Nothing checks this file for you, as the image does: without it, or with another address
+than the one browsers show, the app opens but every sign-in fails.
+
+**3. Serve the directory.** A path that is no file is one of the app's routes, and gets
+`index.html`. With Caddy:
+
+```
+app.example.org {
+	root * /srv/pinai-web
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	header Content-Security-Policy "frame-ancestors 'none'"
+
+	@assets {
+		path /assets/*
+		file
+	}
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	header ?Cache-Control "no-cache"
+
+	try_files {path} /index.html
+	file_server
+}
+```
+
+With nginx, next to its usual redirect from `http://`:
+
+```nginx
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name app.example.org;
+    ssl_certificate     /etc/letsencrypt/live/app.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.example.org/privkey.pem;
+
+    root /srv/pinai-web;
+    gzip on;
+    gzip_types text/css application/javascript application/json application/wasm image/svg+xml;
+
+    add_header Strict-Transport-Security "max-age=31536000";
+    add_header Content-Security-Policy "frame-ancestors 'none'";
+    add_header Cache-Control "no-cache";
+
+    location / {
+        try_files $uri /index.html;
+    }
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+}
+```
+
+`curl https://app.example.org/oauth-client.json` must show the document, naming your
+domain. Then set `WEB_APP_ORIGIN` on your instance, as above.
+
+**To upgrade**, download the new archive and unzip it over the old one. Your
+`oauth-client.json` stays, as the archive only holds the example:
+
+```bash
+rm -r /srv/pinai-web/assets
+unzip -o Pinai-web.zip -d /srv/pinai-web
+```
+
+Nothing upgrades it for you: watch the repository's releases to hear of new versions.
+
 ---
 
 ## What you need
@@ -306,6 +397,7 @@ crypto/             The Rust crate (openmls wrapper) and its build output.
 scripts/            build-wasm.mjs — the staleness-checked WASM build.
 
 docker/             The published image: Dockerfile, and the Caddy that serves it.
+                    Also the release's Pinai-web.zip, the same files.
 deploy/             Hosting the web app: compose.yaml and .env.example.
 ```
 
@@ -354,8 +446,8 @@ triggered it:
 |---|---|
 | A pull request | nothing |
 | A push to `main` | nothing: the image is built, unpublished, to keep the cache a tag's build reads |
-| A tag `vX.Y.Z` | `X.Y.Z`, `X.Y` and `latest`, the four installers (`Pinai-Setup.exe`, `Pinai.dmg`, the two AppImages) with the files the app updates from (`latest*.yml`, `Pinai-mac.zip`), then the GitHub release |
-| A tag `vX.Y.Z-rc.1` | `X.Y.Z-rc.1`, the installers, then a pre-release |
+| A tag `vX.Y.Z` | `X.Y.Z`, `X.Y` and `latest`, the four installers (`Pinai-Setup.exe`, `Pinai.dmg`, the two AppImages) with the files the app updates from (`latest*.yml`, `Pinai-mac.zip`), the web app's files (`Pinai-web.zip`), then the GitHub release |
+| A tag `vX.Y.Z-rc.1` | `X.Y.Z-rc.1`, the installers, `Pinai-web.zip`, then a pre-release |
 
 The web app and the desktop app ship as one version: `apps/web/package.json` and
 `apps/desktop/package.json` always carry the same one, and a tag must name it, or
