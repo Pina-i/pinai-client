@@ -1445,6 +1445,14 @@ export class E2eeAdapter implements IE2eePort {
         )
     }
 
+    archiveCaughtUp(): Promise<number | null> {
+        return this.storage.loadArchiveCaughtUp()
+    }
+
+    recordArchiveCaughtUp(generation: number): Promise<void> {
+        return this.storage.saveArchiveCaughtUp(generation)
+    }
+
     // ─── The re-archive after a replacement of the words ──────────────
 
     historyRearchiveDue(): Promise<RearchiveDue | null> {

@@ -492,6 +492,13 @@ class InMemoryE2eeStorage implements E2eeStorage {
     async clearRearchiveDue(): Promise<void> {
         this.rearchiveDue = null
     }
+    private archiveCaughtUp: number | null = null
+    async saveArchiveCaughtUp(generation: number): Promise<void> {
+        this.archiveCaughtUp = generation
+    }
+    async loadArchiveCaughtUp(): Promise<number | null> {
+        return this.archiveCaughtUp
+    }
     private newWords: number | null = null
     async saveNewWordsGeneration(generation: number): Promise<void> {
         this.newWords = generation

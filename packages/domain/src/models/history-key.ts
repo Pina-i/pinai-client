@@ -201,9 +201,12 @@ export function dueRestore(due: number, standing: HistoryKeyStanding): "restore"
     return inForce !== null && inForce > due ? "moot" : "wait"
 }
 
-/** Entries wait for the archive only while the device may yet hold the key in force. */
+/**
+ * Entries wait for the archive while the device may yet hold the key in force: one let in by a code
+ * reads and sends before its words come, and nothing else would save that.
+ */
 export function buffersForArchive(standing: HistoryKeyStanding): boolean {
-    return standing.kind === "unchecked" || standing.kind === "holds"
+    return standing.kind === "unchecked" || standing.kind === "no-passphrase" || standing.kind === "holds"
 }
 
 /**

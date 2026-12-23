@@ -55,7 +55,8 @@ Three collaborators could not come, and the shape of each is the mobile work:
   written (`minted_at`, `null` in a row from before it), `rearchive` when they replace words
   the device holds, and `intent` — what the baseline keeps when a settle promotes them; `new_words`: the generation whose words a start over set and the user hasn't
   gone past; `rearchive_due`: the generation a re-archive is due under and its cursor, the last
-  entry the IdP took (`parseRearchiveDue`);
+  entry the IdP took (`parseRearchiveDue`); `archive_caught_up`: the generation
+  under which what was read before the words came was saved;
   `standing`: where the words stood when last checked; `admission`: whether the
   device was in at its last check, read when the IdP can't be reached;
   `newest_generation`: the newest generation seen; `restore_due`: the generation an archive
@@ -397,8 +398,9 @@ Three collaborators could not come, and the shape of each is the mobile work:
     the words stay, whatever it says. Argon2id runs once per words and salt, in
     flight included, keyed by a digest. The standing and the key held change
     together, and a flush clears them only when still the ones it used.
-  - **Uploads** — entries wait unsealed while the standing is unchecked or
-    holds (`ARCHIVE_BUFFER_LIMIT`, the oldest dropped), and are dropped out of
+  - **Uploads** — entries wait unsealed while the standing is unchecked, holds
+    or is `no-passphrase` — a device let in by a code, its words not come yet —
+    (`ARCHIVE_BUFFER_LIMIT`, the oldest dropped), and are dropped out of
     it. Every change of the queue — an entry queued, uploaded, refused for good, dropped past the
     limit or out of the standing, taken by a re-archive batch — is mirrored into `archive_waiting`,
     one write at a time, the changes waiting meanwhile coalesced; a write that fails is an
@@ -809,6 +811,10 @@ vitest setup, so a package's specs sit there until it needs its own.
   use), going on after the restore or `RESTORE_WAIT_MS` / `SHARE_WAIT_AFTER_IN_MS` (each to ±50 ms),
   the app's triggers (startup, `history_key_ready`, a reconnect), its toast (outliving no restore),
   and one accept when the asking page and the app take the share at once.
+- `apps/web/test/before-the-words.spec.ts` — a device let in by a code, before its words come: what it
+  reads kept and saved once it holds them, a restart included; `timeWithoutWords`; the catch-up on real
+  engines — only that time's messages, once a generation, a backup cleared since left cleared, sent again
+  after a failure, a batch refused for good passed over.
 - `apps/web/test/canonical-bytes.spec.ts`, `hpke.spec.ts` (RFC 9180 A.1.1 through
   the real bundle), `attestation-chain.spec.ts` (both chains), `register-device.spec.ts`
   (the root key and HPKE key registration, the tick's renewal); the integration suite's

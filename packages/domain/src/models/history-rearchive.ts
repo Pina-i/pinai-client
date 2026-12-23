@@ -5,6 +5,7 @@
  */
 
 import { canonicalId } from "./approval-handshake"
+import type { DeviceListEntry } from "./device"
 import { UNDECRYPTABLE_TEXT, type Attachment, type Decryption, type SendStatus } from "./dm"
 import type { AttachmentBlobKey, TextBody } from "./e2ee"
 import {
@@ -232,6 +233,24 @@ export const REARCHIVE_RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 15_00
 
 /** Between two batches: one request at a time, the page given back between them. */
 export const REARCHIVE_PACE_MS = 100
+
+/**
+ * When this device was signed in while the account's words of `generation` weren't on it: from its
+ * sign-in, or from that generation's first holder, to its own approval by them. Empty, `from` at
+ * `to`, on the device that set them; `null` until the list shows that approval.
+ */
+export function timeWithoutWords(
+    devices: readonly DeviceListEntry[],
+    deviceId: string,
+    generation: number,
+): { from: number; to: number } | null {
+    const heldAt = (device: DeviceListEntry) =>
+        device.approvals.flatMap((a) => (a.by === "passphrase" && a.generation === generation ? [Date.parse(a.created_at)] : []))
+    const own = devices.find((d) => d.device_id === deviceId)
+    const to = own && heldAt(own)[0]
+    if (!own || to === undefined) return null
+    return { from: Math.max(Date.parse(own.paired_at), Math.min(...devices.flatMap(heldAt))), to }
+}
 
 /** A row as it was recorded; `null` for anything else. */
 export function parseRearchiveDue(value: unknown): RearchiveDue | null {

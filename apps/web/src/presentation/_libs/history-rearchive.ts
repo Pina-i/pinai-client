@@ -1,10 +1,12 @@
+import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
 import type { IE2eePort } from "@pinai/domain/ports/e2ee.port"
+import { catchArchiveUpUseCase } from "@pinai/domain/usecases/e2ee/catch-archive-up.usecase"
 import {
     HistoryRearchive,
     type HistoryRearchiveState,
     type LocalHistory,
 } from "@pinai/domain/usecases/e2ee/rearchive-history.usecase"
-import { getE2eePort } from "@/ioc"
+import { getDeviceDirectoryPort, getE2eePort } from "@/ioc"
 import { cacheReady } from "@/presentation/_libs/cache-ready"
 import { CornerToast } from "@/presentation/_libs/corner-toast"
 import { warnE2ee } from "@/presentation/_libs/key-share-deps"
@@ -84,3 +86,15 @@ export function rearchiveDueHistory(): Promise<HistoryRearchiveState> {
         return running.state
     })
 }
+
+/** What this device read before it held the words, saved in the background; nothing on screen, never thrown. */
+export const catchArchiveUp = oneAtATime(async (): Promise<void> => {
+    const { idpUrl } = useAppStore.getState()
+    if (!idpUrl) return
+    const context = { idpUrl, accessToken: () => useAppStore.getState().accessToken }
+    try {
+        await catchArchiveUpUseCase(context, { e2ee: getE2eePort(), deviceDirectory: getDeviceDirectoryPort(), localHistory, sleep })
+    } catch (error) {
+        warnE2ee("saving what was read before the words came", error)
+    }
+})
