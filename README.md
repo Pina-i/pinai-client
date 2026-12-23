@@ -391,6 +391,45 @@ and on the tag. The App must be installed on this repository, with its client ID
 in the `RELEASE_PLZ_CLIENT_ID` variable and a private key in the
 `RELEASE_PLZ_PRIVATE_KEY` secret.
 
+### The mobile app
+
+The Android app has a version of its own, released apart from the web and desktop
+apps: release-please keeps `apps/mobile` as a second package, with a release PR of
+its own (`release-please--branches--main--components--mobile`), its own
+`apps/mobile/CHANGELOG.md`, from the commits that touch `apps/mobile` only, and tags
+`mobile-vX.Y.Z`. `apps/mobile/app.config.ts` reads that version, and derives
+Android's build number from it (`1.2.3` → `1002003`).
+
+`.github/workflows/mobile.yml` builds a release APK for phones (arm64-v8a):
+
+| Trigger | Built | Published |
+|---|---|---|
+| A pull request touching `apps/mobile`, `packages/`, `crypto/` or the lockfile | `Pinai-X.Y.Z-test.apk`, under Expo's debug key: it installs, but can't update a released app | the run's artifact |
+| The mobile release PR | `Pinai-X.Y.Z.apk` and `Pinai-X.Y.Z.aab`, under the release key | the run's artifact |
+| A tag `mobile-vX.Y.Z` | the same | the APK on the GitHub release, never marked "Latest": the desktop app looks for its updates there |
+
+There is no store yet: people install the APK from the release, and
+[Obtainium](https://obtainium.imranr.dev) can follow the releases (filter the
+release titles with `^mobile-v`). The AAB, the Play Store's format, is built for
+later and kept with the run only.
+
+The release key is made once, kept somewhere safe off GitHub (an app signed by a
+lost key can never be updated, only reinstalled), and handed to the workflow as
+secrets:
+
+```bash
+keytool -genkeypair -v -storetype PKCS12 -keystore pinai-release.keystore \
+  -alias pinai -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 pinai-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD     # asks for it
+gh secret set ANDROID_KEY_PASSWORD          # the same one: PKCS12 has one password
+gh secret set ANDROID_KEY_ALIAS --body pinai
+base64 -w0 google-services.json | gh secret set GOOGLE_SERVICES_JSON_BASE64
+```
+
+The release PR and the tag refuse to build without the key. Without
+`GOOGLE_SERVICES_JSON_BASE64` the APK builds all the same, with no push notices.
+
 To try the image from a checkout:
 
 ```bash

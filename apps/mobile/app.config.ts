@@ -1,5 +1,6 @@
 import type { ExpoConfig } from "expo/config"
-import { type ConfigPlugin, withGradleProperties } from "expo/config-plugins"
+import { type ConfigPlugin, withAppBuildGradle, withGradleProperties } from "expo/config-plugins"
+import { version } from "./package.json"
 
 interface Face {
     file: string
@@ -67,6 +68,43 @@ const withoutBuildDaemons: ConfigPlugin = (config) =>
         return gradle
     })
 
+// A release build signs with the key PINAI_KEYSTORE names, read as Gradle runs (never written into android/);
+// without it, with the debug key, as Expo's template does: a test APK that can't update a released one.
+const RELEASE_SIGNING = `
+        release {
+            if (System.getenv('PINAI_KEYSTORE')) {
+                storeFile file(System.getenv('PINAI_KEYSTORE'))
+                storePassword System.getenv('PINAI_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PINAI_KEY_ALIAS')
+                keyPassword System.getenv('PINAI_KEY_PASSWORD')
+            }
+        }`
+
+export function signRelease(source: string): string {
+    if (source.includes("PINAI_KEYSTORE")) return source
+    const debugConfig = /(signingConfigs \{\s*debug \{[^}]*\})/
+    const releaseType = /(buildTypes \{[\s\S]*?release \{[\s\S]*?)signingConfig signingConfigs\.debug/
+    if (!debugConfig.test(source) || !releaseType.test(source))
+        throw new Error("app/build.gradle: no debug signing config or release build type to sign")
+    return source
+        .replace(debugConfig, `$1${RELEASE_SIGNING}`)
+        .replace(releaseType, "$1signingConfig System.getenv('PINAI_KEYSTORE') ? signingConfigs.release : signingConfigs.debug")
+}
+
+const withReleaseSigning: ConfigPlugin = (config) =>
+    withAppBuildGradle(config, (gradle) => {
+        gradle.modResults.contents = signRelease(gradle.modResults.contents)
+        return gradle
+    })
+
+/** Android's build number, which must grow with each release: 1.2.3 → 1002003. */
+export function versionCode(of: string): number {
+    const [major, minor, patch] = of.split(/[.-]/).map(Number)
+    if (![major, minor, patch].every((n) => Number.isInteger(n) && n >= 0 && n < 1000)) throw new Error(`not a version: ${of}`)
+    // Android wants it above 0: the 0.0.0 of before the first release builds as 1.
+    return Math.max(1, major * 1_000_000 + minor * 1_000 + patch)
+}
+
 // Firebase's file for this app, kept out of git: its path in `GOOGLE_SERVICES_JSON` (`.env.local`, say). Without
 // it the app builds all the same, with no push notices.
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || undefined
@@ -76,7 +114,8 @@ const config: ExpoConfig = {
     slug: "pinai",
     // The Expo project the push tokens belong to: the organisation's, not a person's.
     owner: "pinai",
-    version: "0.0.0",
+    // release-please sets it in package.json (`mobile-vX.Y.Z`).
+    version,
     orientation: "portrait",
     platforms: ["android", "ios"],
     // The sign-in comes back to `io.github.pina-i:/callback`, the scheme every IdP's mobile
@@ -87,6 +126,7 @@ const config: ExpoConfig = {
     android: {
         // Android refuses `-` in an application id.
         package: "io.github.pina_i.mobile",
+        versionCode: versionCode(version),
         adaptiveIcon: {
             foregroundImage: "./assets/icon/android-foreground.png",
             monochromeImage: "./assets/icon/android-monochrome.png",
@@ -162,4 +202,4 @@ const config: ExpoConfig = {
     },
 }
 
-export default withoutBuildDaemons(config)
+export default withReleaseSigning(withoutBuildDaemons(config))

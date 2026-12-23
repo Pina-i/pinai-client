@@ -15,6 +15,7 @@
     "android:prebuild": "expo prebuild --platform android",
     "android:rebuild": "expo prebuild --platform android && node scripts/clear-metro-cache.mjs && pnpm run android:device",
     "android:fresh": "node scripts/clear-app-data.mjs && pnpm run android:rebuild",
+    "android:apk": "node scripts/build-native-mls.mjs && expo prebuild --platform android --no-install && cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a",
     "clear": "node scripts/clear-app-data.mjs",
     "native-mls": "node scripts/build-native-mls.mjs",
     "native-mls:ios": "node scripts/build-native-mls.mjs ios",
@@ -81,6 +82,7 @@
     "@types/culori": "^4.0.1",
     "@types/node": "^24.13.6",
     "@types/react": "~19.3.0",
+    "babel-preset-expo": "~58.0.26",
     "culori": "^4.0.2",
     "typescript": "~6.0.3",
     "vitest": "^5.1.1"

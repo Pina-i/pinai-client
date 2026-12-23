@@ -131,8 +131,10 @@ pinai-client/                 # pnpm workspace root
     │                         #   module over `openmls-native`; `android` builds the
     │                         #   Rust library first (Rust Android targets, cargo-ndk,
     │                         #   an NDK). Same layers and lint boundaries as the web;
-    │                         #   see its CLAUDE.md and README. Out of release-please
-    │                         #   (`exclude-paths`).
+    │                         #   see its CLAUDE.md and README. A version of its own:
+    │                         #   release-please's second package, tags `mobile-vX.Y.Z`,
+    │                         #   the APK built and published by mobile.yml (the
+    │                         #   root package excludes apps/mobile).
     ├── desktop/              # Electron shell (@pinai/desktop).
     │                         #   electron.vite.config.ts builds src/main and serves
     │                         #   apps/web as the renderer, loading web's own
