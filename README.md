@@ -459,7 +459,15 @@ sets that version and makes the tags, from commit messages written as
 [Conventional Commits](https://www.conventionalcommits.org). On every push to
 `main` it opens or refreshes a release PR, which sets the next version and adds
 its section to `CHANGELOG.md`. Merging that PR tags `vX.Y.Z` with a draft
-release, which `ci.yml` publishes once the image and the installers exist.
+release, which `ci.yml` publishes once the image and the Windows and Linux
+installers exist.
+
+GitHub often has no Mac runner free, and gives the Mac's job up after 15 minutes.
+A release doesn't wait longer than that: it goes out without the Mac's installers
+(the landing's Mac download is then missing), `.github/workflows/mac-runner.yml`
+asks for a runner again every 25 minutes or so, for about five hours, and the
+installers are added to the release once built. The web's release PR asks again the
+same way. A Mac build that ran and failed isn't run again.
 
 - **The version.** In 0.x, a breaking change (`feat!:`, a `BREAKING CHANGE:`
   footer) opens a new minor, anything else a patch. `deploy/compose.yaml` follows
@@ -489,7 +497,10 @@ The Android app has a version of its own, released apart from the web and deskto
 apps: release-please keeps `apps/mobile` as a second package, with a release PR of
 its own (`release-please--branches--main--components--mobile`), its own
 `apps/mobile/CHANGELOG.md`, from the commits that touch `apps/mobile` only, and tags
-`mobile-vX.Y.Z`. `apps/mobile/app.config.ts` reads that version, and derives
+`mobile-vX.Y.Z`. Both release PRs write their version in
+`.release-please-manifest.json`: merging one conflicts with the other until
+release-please rewrites it (`always-update`), at that same push to `main`.
+`apps/mobile/app.config.ts` reads that version, and derives
 Android's build number from it (`1.2.3` → `1002003`).
 
 `.github/workflows/mobile.yml` builds a release APK for phones (arm64-v8a):
@@ -507,11 +518,12 @@ later and kept with the run only.
 
 The release key is made once, kept somewhere safe off GitHub (an app signed by a
 lost key can never be updated, only reinstalled), and handed to the workflow as
-secrets:
+secrets. Its name (`-dname`) is public: anyone can read it in the APK.
 
 ```bash
 keytool -genkeypair -v -storetype PKCS12 -keystore pinai-release.keystore \
-  -alias pinai -keyalg RSA -keysize 4096 -validity 10000
+  -alias pinai -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=Pinai, O=Pina-i"
 base64 -w0 pinai-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
 gh secret set ANDROID_KEYSTORE_PASSWORD     # asks for it
 gh secret set ANDROID_KEY_PASSWORD          # the same one: PKCS12 has one password

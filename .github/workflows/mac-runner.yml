@@ -1,0 +1,44 @@
+name: Mac runner
+
+# Runs ci.yml's Mac job again when GitHub had no runner for it: a run's job can only be run again
+# once the run has ended, so not from the run itself. ci.yml's `mac-again` starts this one.
+run-name: Mac job of run ${{ inputs.run }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The ci.yml run whose Mac job had no runner
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  again:
+    if: github.repository_owner == 'Pina-i'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::not a run: $RUN"; exit 1; }
+          run() { gh api "repos/$GH_REPO/actions/runs/$RUN" -q "$1"; }
+          until [ "$(run .status)" = completed ]; do sleep 20; done
+          sleep 600
+          # A pull request that moved on has a newer run, which this one would cancel.
+          if [ "$(run .event)" = pull_request ]; then
+            head=$(gh api "repos/$GH_REPO/git/ref/heads/$(run .head_branch)" -q .object.sha || true)
+            [ "$head" = "$(run .head_sha)" ] || { echo "The pull request moved on: nothing to run again."; exit 0; }
+          fi
+          job=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" \
+            -q '.jobs[] | select(.name == "desktop (mac-universal)" and .conclusion != "success" and (.steps | length) == 0) | .id')
+          [ -n "$job" ] || { echo "The Mac job ran meanwhile."; exit 0; }
+          # The job, and those that need it: the release, which adds the Mac's installers.
+          gh api -X POST "repos/$GH_REPO/actions/jobs/$job/rerun"
