@@ -616,6 +616,10 @@ export interface IE2eePort {
     /** The restore due under `generation` is confirmed, or moot. A no-op when another is due. */
     historyRestored(generation: number): Promise<void>
 
+    /** The generation under which this device saved what it read before holding the words (`catchArchiveUpUseCase`); `null` before any. */
+    archiveCaughtUp(): Promise<number | null>
+    recordArchiveCaughtUp(generation: number): Promise<void>
+
     // ─── The re-archive after a replacement of the words ─────
 
     /** The re-archive due, with how far it got; `null` when none is. Kept through reloads. */

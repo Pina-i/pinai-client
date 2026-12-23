@@ -59,6 +59,7 @@ const ADMISSION = "admission"
 const NEWEST_GENERATION = "newest_generation"
 const RESTORE_DUE = "restore_due"
 const REARCHIVE_DUE = "rearchive_due"
+const ARCHIVE_CAUGHT_UP = "archive_caught_up"
 /** The generation whose words a start over set and the user hasn't been shown past yet. */
 const NEW_WORDS = "new_words"
 /** The entries decrypted and waiting for the archive, by id: the only copy until they are uploaded. */
@@ -239,6 +240,8 @@ export interface E2eeStorage {
     saveRearchiveDue(due: RearchiveDue): Promise<void>
     loadRearchiveDue(): Promise<RearchiveDue | null>
     clearRearchiveDue(): Promise<void>
+    saveArchiveCaughtUp(generation: number): Promise<void>
+    loadArchiveCaughtUp(): Promise<number | null>
     saveNewWordsGeneration(generation: number): Promise<void>
     loadNewWordsGeneration(): Promise<number | null>
     clearNewWordsGeneration(): Promise<void>
@@ -411,6 +414,14 @@ export class SealedStorage implements E2eeStorage {
 
     async clearRearchiveDue(): Promise<void> {
         await this.kv.delete(RECOVERY_PASSPHRASE, REARCHIVE_DUE)
+    }
+
+    async saveArchiveCaughtUp(generation: number): Promise<void> {
+        await this.seal(RECOVERY_PASSPHRASE, { generation }, ARCHIVE_CAUGHT_UP)
+    }
+
+    async loadArchiveCaughtUp(): Promise<number | null> {
+        return this.openOrSetAside(RECOVERY_PASSPHRASE, ARCHIVE_CAUGHT_UP, generationFromJson)
     }
 
     async saveNewWordsGeneration(generation: number): Promise<void> {

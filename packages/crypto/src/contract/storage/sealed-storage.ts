@@ -50,6 +50,9 @@ export const SEALED_STORAGE_SCENARIOS: readonly StorageScenario[] = [
                 const standing = await storage.loadHistoryKeyStanding()
                 check(standing?.kind === "mismatch" && standing.reason === "rollback", "the standing reads back")
                 check((await storage.loadNewestHistoryGeneration()) === 3, "the newest generation reads back")
+                check((await storage.loadArchiveCaughtUp()) === null, "a device that never caught its archive up says so")
+                await storage.saveArchiveCaughtUp(2)
+                check((await storage.loadArchiveCaughtUp()) === 2, "the generation its archive was caught up under reads back")
                 await storage.clearPendingPassphrase()
                 check((await storage.loadPendingPassphrase()) === null, "cleared pending words read as none")
             }),

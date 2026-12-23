@@ -1344,6 +1344,14 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   row dropped; signed out, `signed-out`, untried; `approval_required`, or a key read after `stale`
   finding the device holding the generation unapproved, `paused` at its cursor, untried — a later
   call goes on (the app's: `IE2eePort.onSavesResumable`); anything else `failed`, the row kept.
+- `usecases/e2ee/catch-archive-up.usecase.ts` — `catchArchiveUpUseCase`: once a generation
+  (`archiveCaughtUp`), on a device approved under it, the cached messages dated while it was without
+  the words (`timeWithoutWords`: from its sign-in, or the generation's first holder, to its own
+  approval by them, five minutes' slack each side) saved through `conversationEntries` and
+  `sealForRearchive`: a device from before `no-passphrase` buffered dropped them. Not the whole
+  cache: it would bring back a backup the user cleared. No cursor: cut short, it throws, and a later
+  call sends it all again, the IdP keeping the first upload of an id. The web and desktop run it; the
+  phone doesn't.
 
 ### models/idp-error.ts
 - `IdpError` — a refusal as the IdP sent it: status, `error` code, the

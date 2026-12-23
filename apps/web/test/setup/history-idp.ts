@@ -334,6 +334,7 @@ export class MemoryHistoryStorage {
     newest: number | null = null
     restoreDue: RestoreDue | null = null
     rearchiveDue: RearchiveDue | null = null
+    archiveCaughtUp: number | null = null
     newWords: number | null = null
     trust: DeviceTrust = emptyDeviceTrust()
     /** The archive's waiting entries, as their row holds them. */
@@ -417,6 +418,10 @@ export class MemoryHistoryStorage {
             clearRearchiveDue: async () => {
                 this.rearchiveDue = null
             },
+            saveArchiveCaughtUp: async (generation: number) => {
+                this.archiveCaughtUp = generation
+            },
+            loadArchiveCaughtUp: async () => this.archiveCaughtUp,
             saveNewWordsGeneration: async (generation: number) => {
                 this.newWords = generation
             },

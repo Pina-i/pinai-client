@@ -55,7 +55,8 @@ Three collaborators could not come, and the shape of each is the mobile work:
   written (`minted_at`, `null` in a row from before it), `rearchive` when they replace words
   the device holds, and `intent` — what the baseline keeps when a settle promotes them; `new_words`: the generation whose words a start over set and the user hasn't
   gone past; `rearchive_due`: the generation a re-archive is due under and its cursor, the last
-  entry the IdP took (`parseRearchiveDue`);
+  entry the IdP took (`parseRearchiveDue`); `archive_caught_up`: the generation
+  under which what was read before the words came was saved;
   `standing`: where the words stood when last checked; `admission`: whether the
   device was in at its last check, read when the IdP can't be reached;
   `newest_generation`: the newest generation seen; `restore_due`: the generation an archive
@@ -811,7 +812,9 @@ vitest setup, so a package's specs sit there until it needs its own.
   the app's triggers (startup, `history_key_ready`, a reconnect), its toast (outliving no restore),
   and one accept when the asking page and the app take the share at once.
 - `apps/web/test/before-the-words.spec.ts` — a device let in by a code, before its words come: what it
-  reads kept and saved once it holds them, a restart included.
+  reads kept and saved once it holds them, a restart included; `timeWithoutWords`; the catch-up on real
+  engines — only that time's messages, once a generation, a backup cleared since left cleared, sent again
+  after a failure, a batch refused for good passed over.
 - `apps/web/test/canonical-bytes.spec.ts`, `hpke.spec.ts` (RFC 9180 A.1.1 through
   the real bundle), `attestation-chain.spec.ts` (both chains), `register-device.spec.ts`
   (the root key and HPKE key registration, the tick's renewal); the integration suite's
