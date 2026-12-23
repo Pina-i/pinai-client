@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.5.3](https://github.com/Pina-i/pinai-client/compare/v0.5.2...v0.5.3) (2026-12-23)
+
+
+### Features
+
+* **mobile:** "+" in a message's sheet opens every emoji to react with ([b473ead](https://github.com/Pina-i/pinai-client/commit/b473eadeb34dbee4ff6195a75d2d4b77dfb5b0ee))
+* **mobile:** a pushed message decrypted on the phone and told in a notice of its own ([f80ffb2](https://github.com/Pina-i/pinai-client/commit/f80ffb2865592dd8d61ad3972450068e020aafec))
+* **mobile:** full-screen image viewer, and full-width screens over the home ([3084691](https://github.com/Pina-i/pinai-client/commit/308469138c7fb623f49fce97e4f051234df23de8))
+* **mobile:** native MLS, storage, onboarding, device approval, push notices, messages, and iOS written ([c0cac7f](https://github.com/Pina-i/pinai-client/commit/c0cac7f6e56a1db6c8d94779ee8530dfc4a398d0))
+* **mobile:** push notices registered while the phone is in ([f87aaf8](https://github.com/Pina-i/pinai-client/commit/f87aaf8102a8171017aee8a91356cf25ddf4ab29))
+* **mobile:** react, reply and edit on the phone ([edeb146](https://github.com/Pina-i/pinai-client/commit/edeb14685e584a336ee527a34fcd044420ede4af))
+* **mobile:** send photos and files from the phone ([4aba859](https://github.com/Pina-i/pinai-client/commit/4aba85964d0666db395f4022dc5cdaa7729fb9aa))
+* **mobile:** the words kept private on iOS, the navigation bar Android's only, and pnpm ios:mobile ([3a7f7ea](https://github.com/Pina-i/pinai-client/commit/3a7f7ea4ebcc41c136c157e3dcb4dc47de6bc57d))
+* **web:** the approval code stays the same from tab to tab, its place drawn while it comes ([2cae316](https://github.com/Pina-i/pinai-client/commit/2cae316bbc15b8efe25571aeaeaae5968a809691))
+* **web:** the approval code stays the same from tab to tab, its place drawn while it comes ([a7da2e0](https://github.com/Pina-i/pinai-client/commit/a7da2e0c0127d63c9f1df1a5db7ae08d0752a6ee))
+
+
+### Bug Fixes
+
+* **crypto:** a snapshot announcing more than it holds is refused, not a panic ([6517924](https://github.com/Pina-i/pinai-client/commit/651792439f3ab4e0e8277263e384485afa013471))
+* **crypto:** keep the archive's waiting entries across restarts ([d599cd5](https://github.com/Pina-i/pinai-client/commit/d599cd5a4d8dc7bc5836e231fe7def3be23bf253))
+* **crypto:** keep the archive's waiting entries across restarts ([51a5a4b](https://github.com/Pina-i/pinai-client/commit/51a5a4bbe2cfabad459c39593f5a7a3e140e64b9))
+* **domain:** a device the instance holds without its HPKE key registers it again ([bf20e14](https://github.com/Pina-i/pinai-client/commit/bf20e1480d7c0f905c60ac308c0b279a5f7a9d46))
+* **domain:** a device the instance holds without its HPKE key registers it again ([a53bc62](https://github.com/Pina-i/pinai-client/commit/a53bc62134774c1d9a2f46264842202ef7898693))
+* **domain:** a DM that found no device of its recipient's says so ([0670c90](https://github.com/Pina-i/pinai-client/commit/0670c90d65fcb1e9fe36e48b7d6d0efb62800787))
+* **domain:** a failed attachment holds Send until it is retried or removed, never dropped from the message ([f161ee0](https://github.com/Pina-i/pinai-client/commit/f161ee0db806dac4fbb24d33cad9c5043490e3fc))
+* **domain:** a failed edit no longer leaves the message marked edited ([44a8dea](https://github.com/Pina-i/pinai-client/commit/44a8deafbc1edb2731669d447cb456465576ee77))
+* **domain:** a file over the instance's 50 MiB is refused at once, before it is read and sealed ([06b940f](https://github.com/Pina-i/pinai-client/commit/06b940fccd4bba4c2ef3fb9878c398940a2b7e99))
+* **domain:** a live edit that doesn't decrypt leaves the message as it is ([980632f](https://github.com/Pina-i/pinai-client/commit/980632f39523018edad9b113324ce67d7bc8f2d2))
+* **domain:** a message is the user's by their address, not their display name ([9896ffe](https://github.com/Pina-i/pinai-client/commit/9896ffe269c92fdcc81a92d5a18adc56d2c23c4e))
+* **domain:** a message still sending, failed or unreadable can't be edited ([f262acb](https://github.com/Pina-i/pinai-client/commit/f262acb6ffbcd6d8e7a1512fcf57ae924599d211))
+* **domain:** a message still sending, failed or unreadable takes no reaction ([b0b0a2a](https://github.com/Pina-i/pinai-client/commit/b0b0a2ac9c79b94f6d67831e365b8580dce01e38))
+* **domain:** a reaction made without a session is no longer shown as if sent ([4209d91](https://github.com/Pina-i/pinai-client/commit/4209d917107a61e552140ae747ef3030599ccb03))
+* **domain:** a reply to a photo sent alone quotes it as a photo, not an empty line ([0c41586](https://github.com/Pina-i/pinai-client/commit/0c415869e6dbcb43fee2c22909f20c1f614c1555))
+* **domain:** an edit made here forgets the time of the edit before it ([470fab0](https://github.com/Pina-i/pinai-client/commit/470fab0ec86bfb78b8aebbd0b93a969eb0895c81))
+* **domain:** an edit made without a session is no longer shown as if sent ([0eeb5c5](https://github.com/Pina-i/pinai-client/commit/0eeb5c5dedffc510a2dea3c55575c63993f9ee02))
+* **domain:** an edited message read from history shows its edit's text, and a held copy takes an edit made while away ([9a2236a](https://github.com/Pina-i/pinai-client/commit/9a2236a04dce4c8172eaac0091e3d669acb94ecf))
+* **domain:** an emptied or unchanged edit sends nothing and leaves the message as it was ([94d333f](https://github.com/Pina-i/pinai-client/commit/94d333f44a35883be18bc30272a1d8db635e553f))
+* **domain:** the echo of one's own reaction recognised as held, never sent to decrypt ([9e406b9](https://github.com/Pina-i/pinai-client/commit/9e406b97c2b7de71097ee5bf9e309d369966dac3))
+* **web:** a failed upload stays shown as failed once the other attachments are done ([c6b9dc0](https://github.com/Pina-i/pinai-client/commit/c6b9dc0facd7cf9def83cb2fc829c5f1fab7d316))
+
 ## [0.5.2](https://github.com/Pina-i/pinai-client/compare/v0.5.1...v0.5.2) (2026-11-19)
 
 
