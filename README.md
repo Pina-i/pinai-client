@@ -405,7 +405,10 @@ The Android app has a version of its own, released apart from the web and deskto
 apps: release-please keeps `apps/mobile` as a second package, with a release PR of
 its own (`release-please--branches--main--components--mobile`), its own
 `apps/mobile/CHANGELOG.md`, from the commits that touch `apps/mobile` only, and tags
-`mobile-vX.Y.Z`. `apps/mobile/app.config.ts` reads that version, and derives
+`mobile-vX.Y.Z`. Both release PRs write their version in
+`.release-please-manifest.json`: merging one conflicts with the other until
+release-please rewrites it (`always-update`), at that same push to `main`.
+`apps/mobile/app.config.ts` reads that version, and derives
 Android's build number from it (`1.2.3` → `1002003`).
 
 `.github/workflows/mobile.yml` builds a release APK for phones (arm64-v8a):

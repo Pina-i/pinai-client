@@ -8,6 +8,7 @@
   "draft": true,
   "force-tag-creation": true,
   "separate-pull-requests": true,
+  "always-update": true,
   "packages": {
     ".": {
       "extra-files": [
