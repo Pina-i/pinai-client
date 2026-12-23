@@ -52,6 +52,7 @@ import {
     type HandshakeRun,
 } from "@pinai/domain/usecases/e2ee/approval-handshake.usecase"
 import { bootstrapFirstDeviceUseCase } from "@pinai/domain/usecases/e2ee/bootstrap-first-device.usecase"
+import { startThisDeviceUseCase } from "@pinai/domain/usecases/e2ee/start-this-device.usecase"
 
 import { FakeAccount, type Clock } from "./setup/approval-relay"
 import { ACTOR, FakeHistoryIdp, IDP, MemoryHistoryStorage, historyDevice } from "./setup/history-idp"
@@ -597,6 +598,34 @@ describe("a code handshake between two devices", () => {
         expect(run.outcome).toEqual({ kind: "failed", reason: "ended" })
         expect(asking.state).toEqual({ kind: "stopped", failure: "keys-refused" })
         noApprovalBetween(net, phone)
+    })
+
+    it("approves from a device whose HPKE key an instance too old for it had dropped, once that device starts again", async () => {
+        const { laptop, phone, net } = await account()
+        // Registered with an instance from before HPKE keys, which took the rest and said nothing; updated since, it lists none.
+        const row = net.rows.get(laptop.storage.deviceId) as DeviceListEntry
+        net.list({ ...row, hpke_public_key: null, hpke_key_signature: null })
+        const refused = asker(net, phone)
+        await refused.tick()
+        const first = await answering(net, laptop)
+        await first.answer(shown(refused).code)
+        await exchange(refused, first)
+        expect(refused.state).toEqual({ kind: "stopped", failure: "keys-refused" })
+
+        // The laptop holds its key as registered: only `again` sends it.
+        vi.mocked(laptop.e2ee.registerDevice).mockImplementation(async (_idp, _token, _actor, options) => {
+            if (options?.again) net.enrol(laptop, "Firefox on Linux")
+        })
+        vi.spyOn(laptop.e2ee, "hasLocalIdentity").mockResolvedValue(true)
+        await startThisDeviceUseCase({ ...laptop.deps, deviceDirectoryPort: net.directory })(IDP, laptop.token, ACTOR)
+
+        const asking = asker(net, phone)
+        await asking.tick()
+        const run = await answering(net, laptop)
+        await run.answer(shown(asking).code)
+        await exchange(asking, run)
+        expect(run.outcome).toEqual({ kind: "approved", partner: keysOf(phone) })
+        expect(asking.state).toEqual({ kind: "approved", partner: keysOf(laptop) })
     })
 
     it("withdraws a refusal once the device passes, and keeps the latest reason meanwhile", async () => {

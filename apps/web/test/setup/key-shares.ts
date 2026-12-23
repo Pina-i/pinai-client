@@ -42,7 +42,7 @@ interface HeldShare {
     recipientHpke: Uint8Array
 }
 
-const same = (a: Uint8Array | null, b: Uint8Array) => !!a && a.length === b.length && a.every((byte, i) => byte === b[i])
+const same = (a: Uint8Array | null | undefined, b: Uint8Array) => !!a && a.length === b.length && a.every((byte, i) => byte === b[i])
 
 /**
  * `/api/history/key-shares` as the IdP answers it (`identity-provider/specs/e2ee.md § 3.11`, § 5),

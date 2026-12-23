@@ -8,12 +8,15 @@ import type { ISessionPort } from "../../ports/session.port"
 
 import { linkSessionDeviceUseCase } from "../auth/link-session-device.usecase"
 import { checkHistoryKeyUseCase } from "./check-history-key.usecase"
+import { restoreOwnHpkeKeyUseCase } from "./restore-own-hpke-key.usecase"
 import type { PendingKeyLock } from "./settle-pending-history-key.usecase"
 
 /**
- * Once per page load: the session names its device, then the device's words are checked against
- * the history key — never before, as settling a pending key, approving and reporting take the
- * naming. A failed check is answered as `historyKeyFailure`; `device_mismatch` is thrown.
+ * Once per page load: the session names its device, its HPKE key is sent again if the instance holds
+ * the device without it, then the device's words are checked against the history key — never before the
+ * naming, as settling a pending key, approving and reporting take it. A key that couldn't be sent is
+ * answered as `registrationFailure` and holds nothing up, a failed check as `historyKeyFailure`;
+ * `device_mismatch` is thrown.
  */
 export function startThisDeviceUseCase(deps: {
     sessionPort: ISessionPort
@@ -31,6 +34,14 @@ export function startThisDeviceUseCase(deps: {
     ): Promise<{ linked: boolean; registrationFailure?: unknown; historyKeyFailure?: unknown }> => {
         const link = await linkSessionDeviceUseCase(deps)(idpUrl, accessToken, actorUri)
         if (!link.linked) return link
+        if (link.registrationFailure === undefined) {
+            try {
+                await restoreOwnHpkeKeyUseCase(deps)(idpUrl, accessToken, actorUri)
+            } catch (registrationFailure) {
+                if (isDeviceMismatch(registrationFailure)) throw registrationFailure
+                link.registrationFailure = registrationFailure
+            }
+        }
         try {
             await checkHistoryKeyUseCase(deps)(idpUrl, accessToken, actorUri)
             return link

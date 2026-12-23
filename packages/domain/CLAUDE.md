@@ -1216,7 +1216,15 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
     key, its mark with it; a re-archive still due from before stays.
 - `check-history-key.usecase.ts` — the pending key settled, then the standing; holding the key
   unsettled, the approval made (`approveHeldWords`, thrown: the page load tries it at the next route). `start-this-device.usecase.ts` — what a page load runs: the naming,
-  then that check.
+  the HPKE key sent again when the instance lacks it (below), then that check.
+- `restore-own-hpke-key.usecase.ts` — the device's own row read at each start: listed without its HPKE
+  key, or with another (`lacksOwnHpkeKey`, `models/device.ts`), it registers again (`again`, the same
+  keys). An instance from before 0.4.0 took a registration and dropped the key, saying nothing: updated
+  since, no code approved from that device (`keys-refused`, `hpke-key`) and no share reached it, until its
+  attestation's end a year on. Clients update before the instances they talk to: **a new field an older
+  instance ignores must be checked there, never assumed kept**. Nothing is sent to one that still doesn't
+  list the field (`hpke_public_key` absent, not `null`): a registration makes a new attestation, which the
+  leaves take in every group.
 - `clear-history-backup.usecase.ts` — the entries erased; the words and generation stay.
 
 ### models/key-share.ts + ports/key-share.port.ts + the key shares' use cases
