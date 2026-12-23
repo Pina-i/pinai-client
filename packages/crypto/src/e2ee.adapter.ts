@@ -13,6 +13,7 @@ import { generateMnemonic } from "@scure/bip39"
 import { wordlist } from "@scure/bip39/wordlists/english.js"
 
 import { bytesToBase64 } from "@pinai/domain/lib/bytes"
+import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
 import type { Admission, CheckedPartner, ResetSetter } from "@pinai/domain/models/admission"
 import { peerAgainstList, type HandshakeRole } from "@pinai/domain/models/approval-handshake"
 import {
@@ -1811,6 +1812,8 @@ export class E2eeAdapter implements IE2eePort {
             // no-op for already-applied commits.
             if (!catchUp) throw firstError
             try {
+                // A contact's first message, ahead of the Welcome still waiting on the IdP: a phone woken by its push.
+                if (!(await this.mls.hasGroup(conversationId))) await this.readWelcomesWaiting(catchUp)
                 await this.inGroup(conversationId, () =>
                     this.catchUpCommits(catchUp.idpUrl, catchUp.accessToken, conversationId),
                 )
@@ -1850,10 +1853,7 @@ export class E2eeAdapter implements IE2eePort {
         conversationId: ConversationId,
     ): Promise<void> {
         if (!(await this.mls.hasGroup(conversationId))) {
-            // Nothing to catch up to — caller is missing the founding
-            // welcome. The decrypt will continue to fail; the WS
-            // `mls_welcome_ready` event eventually delivers the
-            // welcome and the next inbound message decrypts cleanly.
+            // Nothing to catch up to: no Welcome brought this device in yet.
             return
         }
         const sinceEpoch = Number(await this.mls.getEpoch(conversationId))
@@ -2002,6 +2002,25 @@ export class E2eeAdapter implements IE2eePort {
     }
 
     async consumePendingWelcomes(
+        idpUrl: string,
+        accessToken: string,
+        actorUri: ActorUri,
+    ): Promise<{ joined: number }> {
+        return this.welcomesRead(idpUrl, accessToken, actorUri)
+    }
+
+    // The IdP hands a Welcome out once: a second read meanwhile would find none, and its group not joined yet.
+    private readonly welcomesRead = oneAtATime((idpUrl: string, accessToken: string, actorUri: ActorUri) =>
+        this.doConsumePendingWelcomes(idpUrl, accessToken, actorUri),
+    )
+
+    /** Never from inside {@link inGroup}: the joins take their groups' turns. */
+    private async readWelcomesWaiting({ idpUrl, accessToken }: { idpUrl: string; accessToken: string }): Promise<void> {
+        const me = await this.storage.getBoundActorUri()
+        if (me) await this.consumePendingWelcomes(idpUrl, accessToken, me)
+    }
+
+    private async doConsumePendingWelcomes(
         idpUrl: string,
         accessToken: string,
         actorUri: ActorUri,

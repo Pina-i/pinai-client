@@ -154,6 +154,9 @@ Three collaborators could not come, and the shape of each is the mobile work:
   `PINAI-PUSH-MESSAGE-v1\n<device id>`; opened and handed to the domain's parser, `null` for anything that doesn't open
   or read. `apps/web/test/fixtures/push-message-seal.json` is the instance's own fixture, copied, never regenerated.
   `decryptInbound` loads the MLS snapshot first: a phone woken by a push decrypts before anything else ran.
+  Given a session, it also reads the Welcomes waiting when the device holds no group for the conversation: a contact's
+  first message is pushed ahead of the app reading its Welcome. The IdP hands each Welcome out once, so
+  `consumePendingWelcomes` runs one at a time (`oneAtATime`), a call made meanwhile answered by the next run.
 - **`attestation-chain.adapter.ts`** — what a device checks itself, Ed25519
   strict (`verifyStrict`, a small-order key refused) as the IdP checks root keys.
   `verifyLeafCredential(leaf, jwks)` — § 3.4's checks 1–5 on a leaf or a

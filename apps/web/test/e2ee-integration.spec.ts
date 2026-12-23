@@ -761,6 +761,69 @@ describe("MLS E2EE — full-loop integration (Alice + Bob)", () => {
     })
 })
 
+describe("MLS E2EE — a first message ahead of its Welcome", () => {
+    const conversationId: ConversationId = "bbbb2222-3333-4444-5555-666677778888"
+    const issuer = "https://idp.shared.example"
+    const [aliceActor, bobActor] = ["alice", "bob"].map((name) => asActorUri(`${issuer}/users/${name}_w3l0m`))
+    const session = { idpUrl: issuer, accessToken: "bob-token" }
+    const text = (t: string): ApplicationMessage<TextBody> => ({ version: 1, kind: "text", body: { text: t } })
+    const textOf = (app: ApplicationMessage | null) => (app?.body as TextBody | undefined)?.text
+
+    /** Alice's first messages to Bob, whose app isn't running: his Welcome waits on the IdP. */
+    async function writtenTo(...texts: string[]) {
+        const directory = new InMemoryKeyDirectory()
+        directory.senderIssuer = issuer
+        const alice = await buildAdapter(directory, "alice-token", aliceActor)
+        const bob = await buildAdapter(directory, "bob-token", bobActor)
+        await alice.e2ee.register(issuer, "alice-token", aliceActor)
+        await bob.e2ee.register(issuer, "bob-token", bobActor)
+        await alice.e2ee.ensureGroupExists(issuer, "alice-token", conversationId, bobActor)
+        const ciphertexts: Uint8Array[] = []
+        for (const t of texts) ciphertexts.push(await alice.e2ee.encryptOutbound(conversationId, text(t)))
+        return { directory, bob: await reload(directory, bob), ciphertexts }
+    }
+
+    it("reads the Welcome waiting, then the message, on a phone a push woke", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("kia ora")
+
+        expect(textOf(await bob.e2ee.decryptInbound(conversationId, ciphertexts[0], session))).toBe("kia ora")
+        // Kept: the app opened next holds the group.
+        expect(await (await reload(directory, bob)).e2ee.heldGroups()).toEqual([conversationId])
+    })
+
+    it("waits for the Welcomes another caller is reading: the IdP hands each out once", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("one", "two")
+        const reads = vi.spyOn(directory, "getWelcomes")
+
+        const [, ...read] = await Promise.all([
+            bob.e2ee.consumePendingWelcomes(issuer, "bob-token", bobActor),
+            ...ciphertexts.map((c) => bob.e2ee.decryptInbound(conversationId, c, session)),
+        ])
+
+        expect(read.map(textOf)).toEqual(["one", "two"])
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(2)
+    })
+
+    it("asks for the Welcomes once for a whole page it can't read", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("one", "two", "three", "four")
+        await directory.getWelcomes(issuer, "bob-token", await bob.e2ee.getDeviceId())
+        const reads = vi.spyOn(directory, "getWelcomes")
+
+        const read = await Promise.allSettled(ciphertexts.map((c) => bob.e2ee.decryptInbound(conversationId, c, session)))
+
+        expect(read.map((r) => r.status)).toEqual(["rejected", "rejected", "rejected", "rejected"])
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(2)
+    })
+
+    it("reads nothing without a session to ask with", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("kia ora")
+        const reads = vi.spyOn(directory, "getWelcomes")
+
+        await expect(bob.e2ee.decryptInbound(conversationId, ciphertexts[0])).rejects.toThrow("No MLS group state")
+        expect(reads).not.toHaveBeenCalled()
+    })
+})
+
 describe("MLS E2EE — committing a removed member's devices out", () => {
     const conversationId: ConversationId = "aaaa1111-2222-3333-4444-555566667777"
     const issuer = "https://idp.shared.example"
