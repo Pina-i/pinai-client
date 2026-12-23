@@ -358,7 +358,8 @@ export interface IE2eePort {
      * the HPKE key with the root key and registers both, persists locally. Registers again within
      * 30 days of the attestation's expiry, and at once on a device holding no HPKE key yet — or
      * whenever `again`, the same keys sent once more: the IdP refused a proof by the root key it
-     * should hold. A session that named another device refuses it: `IdpError` 403 `device_mismatch`.
+     * should hold, or lists the device without its HPKE key. A session that named another device
+     * refuses it: `IdpError` 403 `device_mismatch`.
      */
     registerDevice(
         idpUrl: string,
@@ -366,6 +367,9 @@ export interface IE2eePort {
         actorUri: ActorUri,
         options?: { again?: boolean },
     ): Promise<void>
+
+    /** This device's root key and HPKE key, public halves, as it registered them; `null` before it has both. */
+    ownPublicKeys(): Promise<{ rootKey: Uint8Array; hpkeKey: Uint8Array } | null>
 
     /**
      * This device's root key over `PINAI-SESSION-DEVICE-v1` for the session `sessionId`: the proof

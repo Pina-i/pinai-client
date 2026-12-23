@@ -124,7 +124,7 @@ function parseDevice(row: Row): DeviceListEntry {
         attestation_signature: decodeBase64(row.attestation_signature),
         attestation_kid: text(row.attestation_kid),
         attestation_expires_at: text(row.attestation_expires_at),
-        hpke_public_key: decodeBase64(row.hpke_public_key),
+        hpke_public_key: row.hpke_public_key === undefined ? undefined : decodeBase64(row.hpke_public_key),
         hpke_key_signature: decodeBase64(row.hpke_key_signature),
         history_generation: typeof row.history_generation === "number" ? row.history_generation : null,
         approvals: Array.isArray(row.approvals)

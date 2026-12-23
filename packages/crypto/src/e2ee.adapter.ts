@@ -322,6 +322,11 @@ export class E2eeAdapter implements IE2eePort {
         }
     }
 
+    async ownPublicKeys(): Promise<{ rootKey: Uint8Array; hpkeKey: Uint8Array } | null> {
+        const attestation = await this.storage.loadDeviceAttestation()
+        return attestation?.hpke ? { rootKey: attestation.drk_public, hpkeKey: attestation.hpke.public_key } : null
+    }
+
     private readonly registeredListeners = new Set<() => void>()
 
     onDeviceRegistered(listener: () => void): () => void {
@@ -2207,10 +2212,9 @@ export class E2eeAdapter implements IE2eePort {
         actorUri: ActorUri
         peerDeviceId: DeviceId | null
     }): Promise<ApprovalHandshakeSession> {
-        const attestation = await this.storage.loadDeviceAttestation()
-        if (!attestation?.hpke) throw new Error("This device has no root key or HPKE key yet")
+        const own = await this.ownPublicKeys()
+        if (!own) throw new Error("This device has no root key or HPKE key yet")
         const deviceId = await this.storage.getOrCreateDeviceId()
-        const own = { rootKey: attestation.drk_public, hpkeKey: attestation.hpke.public_key }
         return ApprovalHandshake.start({ ...input, deviceId, own, argon2id: this.argon2id })
     }
 

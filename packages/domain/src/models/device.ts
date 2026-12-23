@@ -3,7 +3,7 @@
  * comparing against the local device id.
  */
 
-import { hexOf } from "./bytes"
+import { hexOf, sameBytes } from "./bytes"
 import type { DeviceId } from "./e2ee"
 import { IdpError } from "./idp-error"
 import { cutName, nameLength, readableName } from "./name"
@@ -49,8 +49,8 @@ export interface DeviceListEntry {
     attestation_signature: Uint8Array | null
     attestation_kid: string | null
     attestation_expires_at: string | null
-    /** Its HPKE key and its root key's signature over it; null when it registered none. */
-    hpke_public_key: Uint8Array | null
+    /** Its HPKE key and its root key's signature over it; null when it registered none, absent from an instance too old to know of one. */
+    hpke_public_key?: Uint8Array | null
     hpke_key_signature: Uint8Array | null
     /** The history key's generation the device says it holds. */
     history_generation: number | null
@@ -155,6 +155,26 @@ export type DeviceChainVerdict =
 export type DeviceRootVerdict =
     | { ok: true; deviceId: DeviceId; rootKey: Uint8Array }
     | { ok: false; reason: Exclude<DeviceChainRefusal, "no-hpke-key" | "hpke-signature"> }
+
+/**
+ * Whether the instance holds this device without the HPKE key it registered. One from before devices
+ * had an HPKE key takes a registration and drops the key, saying nothing; the device, which believes it
+ * registered, would send it again only as its attestation ends. Judged over its own root key alone —
+ * another listed is the naming proof's to settle —, and never on an instance that still doesn't know of
+ * such a key: each registration makes a new attestation, which this device's leaf takes in every group.
+ */
+export function lacksOwnHpkeKey(
+    devices: readonly DeviceListEntry[],
+    thisDevice: DeviceId,
+    own: { rootKey: Uint8Array; hpkeKey: Uint8Array },
+): boolean {
+    const rows = devices.filter((d) => d.device_id === thisDevice)
+    if (rows.length !== 1) return false
+    const { revoked_at: revokedAt, drk_public_key: rootKey, hpke_public_key: hpkeKey } = rows[0]
+    if (revokedAt !== null || hpkeKey === undefined) return false
+    if (!rootKey || !sameBytes(rootKey, own.rootKey)) return false
+    return hpkeKey === null || !sameBytes(hpkeKey, own.hpkeKey)
+}
 
 /**
  * What a review reads of the list, as one string: a refetch that changed none of it — only who was
