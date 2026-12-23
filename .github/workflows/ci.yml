@@ -126,6 +126,8 @@ jobs:
           target: archive
           platforms: linux/amd64
           outputs: type=local,dest=web-archive
+          # Else its provenance.json is written among the files, and served with them.
+          provenance: false
           cache-from: type=gha,scope=web
       - run: cd web-archive && zip -qr ../Pinai-web.zip .
       - if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
