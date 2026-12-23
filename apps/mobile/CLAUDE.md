@@ -233,7 +233,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   Not on the phone yet: rename, "Sign out other devices", "Clear history backup", "Replace my words".
 - **Push notices** (`_libs/push-notices.ts`, in the app runtime): while in, this device's registration on its instance
   (`IPushRegistrationPort`, `PUT|DELETE /api/keys/devices/{id}/push`) as the permission stands — set at start, again
-  back in front and on a new token, removed when Android's settings withdrew the permission and, best effort, at
+  back in front and on a new token (`push-token.ts`: Expo's listener is told of each read of the token, a registration's
+  too, so only another token counts), removed when Android's settings withdrew the permission and, best effort, at
   sign-out —, the relay Expo's push service (`https://exp.host/--/api/v2/push/send`). The `sign-ins` channel is made
   first: Android neither asks nor mints a token before a channel exists. In front no notice shows (the Door or the
   prompt does); opening the app clears those shown (not a message's); a tap only opens the app, whose runtime reads again. A build

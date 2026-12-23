@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications"
 import { getE2eePort, getPushRegistrationPort } from "@/ioc"
 import { useAppStore } from "@/store/store"
 import { appVisibility } from "./app-visibility"
+import { onNewToken } from "./push-token"
 import { warnE2ee } from "./warn-e2ee"
 
 /** The official app's relay: Expo's push service, which holds the app's FCM key (`identity-provider/specs/push.md`). */
@@ -114,7 +115,7 @@ export function keepPushRegistered(): () => void {
         syncNow()
         clear()
     })
-    const tokens = Notifications.addPushTokenListener(() => syncNow())
+    const tokens = Notifications.addPushTokenListener(onNewToken(syncNow))
     return () => {
         stopVisibility()
         tokens.remove()
