@@ -599,6 +599,57 @@ describe("uploads under a generation", () => {
     })
 })
 
+describe("one conversation's archive, from a date on", () => {
+    /** Entries 1 to 4 archived a second apart, the third another conversation's, served newest first, two a page. */
+    async function archived() {
+        const { idp, laptop } = await account()
+        await archive(laptop, [1, 2])
+        await archive(laptop, [3], C2)
+        await archive(laptop, [4])
+        const newestFirst = [...idp.archive.values()].reverse()
+        const pages = vi.spyOn(idp, "downloadPage") as unknown as ReturnType<typeof vi.fn>
+        pages.mockImplementation(async (_idpUrl: string, _token: string, cursor: { after_id: string } | null) => {
+            const from = cursor ? newestFirst.findIndex((e) => e.id === cursor.after_id) + 1 : 0
+            const entries = newestFirst.slice(from, from + 2)
+            const last = entries.at(-1)
+            return { entries, next_cursor: last && from + 2 < newestFirst.length ? { after_id: last.id, after_created_at: last.created_at } : null }
+        })
+        const since = (n: number) => Date.parse(idp.archive.get(id(n))!.created_at)
+        return { idp, laptop, pages, since }
+    }
+
+    it("reads no page past the date, and only that conversation's entries", async () => {
+        const { laptop, pages, since } = await archived()
+
+        const recent = await laptop.e2ee.archivedSince(IDP, laptop.token, C1, since(4))
+        expect(recent?.map((e) => [e.id, (e.envelope.app.body as { text: string }).text])).toEqual([[id(4), "m4"]])
+        expect(pages).toHaveBeenCalledTimes(1)
+
+        const all = await laptop.e2ee.archivedSince(IDP, laptop.token, C1, since(1))
+        expect(all?.map((e) => e.id)).toEqual([id(4), id(2), id(1)])
+        expect(pages).toHaveBeenCalledTimes(3)
+    })
+
+    it("gives up past 2,000 entries", async () => {
+        const { idp, laptop, pages } = await archived()
+        const [entry] = idp.archive.values()
+        pages.mockImplementation(async () => ({ entries: [entry], next_cursor: { after_id: entry.id, after_created_at: entry.created_at } }))
+
+        await laptop.e2ee.archivedSince(IDP, laptop.token, C1, 0)
+
+        expect(pages).toHaveBeenCalledTimes(20)
+    })
+
+    it("answers nothing on a device holding no words", async () => {
+        const { idp, pages } = await archived()
+        const phone = historyDevice(idp, "phone")
+        await nameSession(phone)
+
+        expect(await phone.e2ee.archivedSince(IDP, phone.token, C1, 0)).toBeNull()
+        expect(pages).not.toHaveBeenCalled()
+    })
+})
+
 describe("restoring the archive", () => {
     it("opens each entry only under the ids its row carries: one moved to another id or conversation is skipped", async () => {
         const { idp, laptop } = await account()

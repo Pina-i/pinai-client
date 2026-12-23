@@ -424,6 +424,8 @@ Three collaborators could not come, and the shape of each is the mobile work:
     when the socket comes back. Past `ARCHIVE_BUFFER_LIMIT` the oldest go — a
     warning once a page load —, their ids free to be queued again. A wipe drops
     the hold and any write of the row still waiting.
+    `archivedSince` reads one conversation's entries down to a date, 20 pages (2,000 entries) at
+    most: a message nobody archived would otherwise read the whole archive at each start.
     `restoreHistory` opens each entry under the ids its row carries: one moved
     is skipped. Each entry keeps its row's `created_at` (`archivedAt`), what a reaction snapshot is
     dated by.

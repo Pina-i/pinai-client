@@ -4,6 +4,7 @@ import { actorUriToAddress, asActorUri } from "@pinai/domain/models/identity"
 import { noticePreview } from "@pinai/domain/models/message-notice"
 import type { CachedTimelineMessage } from "@pinai/domain/ports/conversation-cache.port"
 import { editMessageUseCase } from "@pinai/domain/usecases/dm/edit-message.usecase"
+import { fillFromArchiveUseCase } from "@pinai/domain/usecases/dm/fill-from-archive.usecase"
 import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
 import { reactUseCase, type ReactionRoute } from "@pinai/domain/usecases/dm/react.usecase"
 import type { SendRoute } from "@pinai/domain/usecases/dm/send-message.usecase"
@@ -62,14 +63,18 @@ export function useConversationViewModel(conversationId: string, listRef: RefObj
                 const { idpUrl, accessToken, user } = useAppStore.getState()
                 if (!idpUrl || !accessToken || !user) return
                 clearUnread(conversationId)
+                const deps = { e2ee: getE2eePort(), cache: getConversationCache() }
                 try {
-                    await loadConversationUseCase({ idpUrl, accessToken }, conversationId, user, {
+                    const unread = await loadConversationUseCase({ idpUrl, accessToken }, conversationId, user, {
+                        ...deps,
                         port: getDmPort(),
                         refreshList: refreshConversationList,
-                        e2ee: getE2eePort(),
-                        cache: getConversationCache(),
                     })
                     setHistory("loaded")
+                    // Not waited for: the history shows meanwhile.
+                    fillFromArchiveUseCase({ idpUrl, accessToken }, conversationId, user.address, unread, deps).catch((error: unknown) =>
+                        warnE2ee(`reading ${conversationId}'s unreadable messages from the archive`, error)
+                    )
                 } catch (error) {
                     warnE2ee(`loading the conversation ${conversationId}`, error)
                     setHistory((was) => (was === "loaded" ? was : "failed"))

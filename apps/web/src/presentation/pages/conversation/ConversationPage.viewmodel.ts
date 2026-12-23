@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAppStore } from "@/store/store"
 import { sendTypingStartUseCase } from "@pinai/domain/usecases/presence/send-typing-start.usecase"
+import { fillFromArchiveUseCase } from "@pinai/domain/usecases/dm/fill-from-archive.usecase"
 import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
 import { getDmConversationsUseCase } from "@pinai/domain/usecases/dm/get-dm-conversations.usecase"
 import { dmConversationsQueryKey } from "@/presentation/hooks/useLoadDmConversations"
@@ -23,6 +24,7 @@ import { attachmentCache } from "@/presentation/_libs/attachment-cache"
 import { latestImageKeys } from "@/presentation/_libs/attachments"
 import { conversationCache } from "@/presentation/_libs/conversation-cache"
 import { messageSends, sendContext } from "@/presentation/_libs/message-sends"
+import { warnE2ee } from "@/presentation/_libs/key-share-deps"
 
 // The last screenful or so of a conversation.
 const PREFETCHED_IMAGES = 12
@@ -171,12 +173,18 @@ export function useConversationPageViewModel(name: string) {
         historyLoadedRef.current = true
         const historyOf = dmData.id
 
+        const deps = { e2ee: getE2eePort(), cache: conversationCache }
         loadConversationUseCase({ idpUrl, accessToken }, dmData.id, user, {
+            ...deps,
             port: getDmPort(),
             refreshList: () => void queryClient.invalidateQueries({ queryKey: dmConversationsQueryKey(idpUrl) }),
-            e2ee: getE2eePort(),
-            cache: conversationCache,
         })
+            .then((unread) => {
+                // Not waited for: the history shows meanwhile.
+                fillFromArchiveUseCase({ idpUrl, accessToken }, historyOf, user.address, unread, deps).catch((error: unknown) =>
+                    warnE2ee(`reading ${historyOf}'s unreadable messages from the archive`, error),
+                )
+            })
             .catch(() => {
                 historyLoadedRef.current = false
             })

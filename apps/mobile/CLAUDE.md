@@ -273,8 +273,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   time, text, a reply's quote, "(edited)", reactions as chips, images, another file by its name;
   `sending` faded, `failed` / undelivered with "Not delivered", `UNDELIVERED_DM_HINT` for a DM and Retry (`canResend`),
   "Sent again" once resent. As it opens and when the socket comes back (the app back in front): the domain's
-  `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared) and
-  `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
+  `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared), then
+  `fillFromArchiveUseCase` for what it couldn't read, and `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
   measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead.
   A long press on a message — a screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in
   `molecules/sheet` wherever `messageActions` (`message-actions.ts`) offers something: the emojis, Reply and Edit where

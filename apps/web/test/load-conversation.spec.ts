@@ -105,6 +105,15 @@ function load(
 afterEach(() => vi.useRealTimers())
 
 describe("loadConversationUseCase", () => {
+    it("answers the rows it couldn't read, which it shows nothing for", async () => {
+        const { cache, timeline } = memoryCache({ messages: [message({ id: "m3", createdAt: T2 })], appliedReactionIds: { r1: true } })
+        const port = e2ee({ m2: text({ text: "ka kite" }) })
+        const rows = [row({ id: "r1", mls_ciphertext: btoa("r1") }), row({ id: "m3", created_at: T2 }), row({ id: "m2", mls_ciphertext: btoa("m2"), created_at: T1 }), row()]
+
+        expect(await load({ messages: rows }, { cache, e2ee: port }).done).toEqual([{ id: "m1", createdAt: T0 }])
+        expect(timeline().messages.map((m) => m.id)).toEqual(["m2", "m3"])
+    })
+
     it("reads the history, decrypts what it doesn't hold with catch-up, archives it and keeps it oldest first", async () => {
         const { cache, timeline } = memoryCache()
         const port = e2ee({ m1: text({ text: "kia ora" }), m2: text({ text: "ka kite" }) })

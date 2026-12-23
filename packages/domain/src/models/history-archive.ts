@@ -1,5 +1,6 @@
 import type { Attachment, Decryption } from "./dm"
 import type { ApplicationMessage, AttachmentBlobKey, EditBody, ReactionBody, TextBody } from "./e2ee"
+import type { ReactionApplication } from "./reaction"
 
 /** The most entries `POST /api/history/messages` takes at once. */
 export const ARCHIVE_UPLOAD_LIMIT = 50
@@ -73,6 +74,17 @@ export interface ArchivedEntry {
     envelope: ArchiveEnvelope
     /** The archive row's `created_at`, on the IdP's clock: what a reaction snapshot is dated by. */
     archivedAt?: string
+}
+
+/** How much earlier than its message an archive row may be dated: a message's date can be another instance's clock. */
+export const ARCHIVE_CLOCK_SLACK_MS = 5 * 60_000
+
+/**
+ * How long a message the archive didn't have waits before it is looked for again, another device of the user's
+ * reading it meanwhile: 30 s, then twice as long each time, an hour at most — the archive is read back to its date.
+ */
+export function archiveLookDelay(looks: number): number {
+    return Math.min(30_000 * 2 ** (looks - 1), 60 * 60_000)
 }
 
 /** A reaction the archive says is still on its message: the last its reactor did with that emoji. */
@@ -228,6 +240,26 @@ function isReaction(body: Partial<ReactionBody>): body is ReactionBody {
         typeof body.emoji === "string" &&
         (body.op === "add" || body.op === "remove")
     )
+}
+
+/** The reactions among `entries`, as they are folded, oldest first. */
+export function archivedReactions(entries: readonly ArchivedEntry[]): ReactionApplication[] {
+    return entries
+        .filter((entry) => entry.envelope.app.kind === "reaction")
+        .sort((a, b) => timeOf(a.envelope.created_at) - timeOf(b.envelope.created_at))
+        .flatMap((entry) => {
+            const body = entry.envelope.app.body as Partial<ReactionBody>
+            if (!isReaction(body)) return []
+            return [
+                {
+                    reaction_message_id: entry.id,
+                    target_message_id: body.target_message_id,
+                    reactor_address: entry.envelope.sender_address,
+                    emoji: body.emoji,
+                    op: body.op,
+                },
+            ]
+        })
 }
 
 /** A message's named reactions, in its conversation; none for a message a snapshot stands for. */

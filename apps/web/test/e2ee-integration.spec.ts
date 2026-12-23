@@ -44,7 +44,7 @@ import { base64ToBytes, bytesToBase64 } from "@pinai/domain/lib/bytes"
 import { KeyPackageUnavailable } from "@pinai/domain/models/group"
 import { GroupToJoin, WELCOME_WAIT_MS } from "@pinai/domain/models/conversation-join"
 import { ConversationJoins, enterConversationUseCase } from "@pinai/domain/usecases/e2ee/join-conversations.usecase"
-import { approvalBytes, deviceHpkeKeyBytes } from "@pinai/crypto/canonical-bytes"
+import { approvalBytes, archiveEntryAad, deviceHpkeKeyBytes } from "@pinai/crypto/canonical-bytes"
 import type { LeafCredential, UntrustedLeaf } from "@pinai/domain/models/leaf-trust"
 import type { NewDeviceSeen } from "@pinai/domain/models/new-device"
 
@@ -75,6 +75,12 @@ import type { RearchiveDue } from "@pinai/domain/models/history-rearchive"
 import type { DeviceListEntry } from "@pinai/domain/models/device"
 import type { Admission } from "@pinai/domain/models/admission"
 import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
+import type { DirectMessage } from "@pinai/domain/models/dm"
+import { archivedText, encodeArchiveEnvelope } from "@pinai/domain/models/history-archive"
+import type { CachedTimelineMessage, ConversationTimeline, IConversationCache } from "@pinai/domain/ports/conversation-cache.port"
+import type { IDmPort } from "@pinai/domain/ports/dm.port"
+import { fillFromArchiveUseCase } from "@pinai/domain/usecases/dm/fill-from-archive.usecase"
+import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
 import { syncOwnGroupsUseCase } from "@pinai/domain/usecases/e2ee/sync-own-groups.usecase"
 import {
     emptyDeviceTrust,
@@ -3207,5 +3213,78 @@ describe("MLS E2EE — this device's own commit, its answer lost", () => {
         await expect(addCarol(otherTab)).rejects.toMatchObject({ status: 409 })
         expect(claims).toHaveBeenCalledOnce()
         expect(directory.epochConflicts).toBe(1)
+    })
+})
+
+describe("MLS E2EE — a message written before this device was in", () => {
+    it("reads it from what the user's other device archived, and what comes after by itself", async () => {
+        const conversationId: ConversationId = "baba1111-2222-3333-4444-555566667777"
+        const issuer = "https://idp.shared.example"
+        const [danActor, eveActor] = ["dan", "eve"].map((name) => asActorUri(`${issuer}/users/${name}_b4u1n`))
+        const session = { idpUrl: issuer, accessToken: "phone-token" }
+        const text = (t: string): ApplicationMessage<TextBody> => ({ version: 1, kind: "text", body: { text: t } })
+        const directory = new InMemoryKeyDirectory()
+        directory.senderIssuer = issuer
+        const history = new FakeHistoryIdp()
+        const account = await accountKey(history)
+        const device = async (token: string, actor: ActorUri, archive: FakeHistoryIdp | null) => {
+            const ctx = await buildAdapter(directory, token, actor, archive)
+            await ctx.e2ee.register(issuer, token, actor)
+            return ctx
+        }
+        const browser = await device("browser-token", danActor, history)
+        const eve = await device("eve-token", eveActor, null)
+        const phone = await device("phone-token", danActor, history)
+        await account.hold(phone)
+
+        // The browser founds it and writes, the phone not added; Eve answers once the phone joined by itself.
+        await browser.e2ee.ensureGroupExists(issuer, "browser-token", conversationId, eveActor)
+        const first = await browser.e2ee.encryptOutbound(conversationId, text("kia ora"))
+        const join = await phone.e2ee.joinConversation(issuer, "phone-token", conversationId, { welcomeOverdue: true, siblingMayAdd: false })
+        expect(join.kind).toBe("joined")
+        await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+        await eve.e2ee.catchUp(issuer, "eve-token", conversationId)
+        const answer = await eve.e2ee.encryptOutbound(conversationId, text("tēnā koe"))
+
+        const row = (id: string, sender: ActorUri, ciphertext: Uint8Array, created_at: string): DirectMessage => ({
+            id,
+            conversation_id: conversationId,
+            sender_actor_uri: sender,
+            sender_display_name: "",
+            mls_ciphertext: bytesToBase64(ciphertext),
+            activity_uri: "",
+            federation_status: "delivered",
+            created_at,
+            edited_at: null,
+            reply_to_id: null,
+        })
+        const [m1, m2] = [crypto.randomUUID(), crypto.randomUUID()]
+        const [t1, t2] = ["2026-12-23T14:33:54.000Z", "2026-12-23T14:36:00.000Z"]
+        const messages = [row(m2, eveActor, answer, t2), row(m1, danActor, first, t1)]
+        let timeline: ConversationTimeline<CachedTimelineMessage> = { messages: [], appliedReactionIds: {}, groupEvents: [], newDeviceLines: [] }
+        const cache: IConversationCache<CachedTimelineMessage> = {
+            read: async () => timeline,
+            update: async (_id, change) => {
+                timeline = change(timeline)
+            },
+            conversationIds: async () => [conversationId],
+            toCached: (m) => m,
+        }
+        const me = { address: "dan_b4u1n@idp.shared.example", display_name: "Dan", preferred_username: "dan" }
+        const port = { getConversation: async () => ({ messages, events: [] }) } as unknown as IDmPort
+        const deps = { e2ee: phone.e2ee, cache }
+
+        const unread = await loadConversationUseCase(session, conversationId, me, { ...deps, port, refreshList: () => undefined })
+        expect(timeline.messages.map((m) => m.content)).toEqual(["tēnā koe"])
+
+        const envelope = encodeArchiveEnvelope(archivedText({ address: me.address, displayName: "Dan" }, t1, { text: "kia ora" }, undefined))
+        const sealed = await new FastSealer().encrypt(account.hak, new TextEncoder().encode(envelope), archiveEntryAad(conversationId, m1))
+        history.archive.set(m1, { id: m1, conversation_id: conversationId, ...sealed, created_at: "2026-12-23T14:33:56.000Z" })
+        await fillFromArchiveUseCase(session, conversationId, me.address, unread, deps)
+
+        expect(timeline.messages.map((m) => [m.id, m.content, m.undecrypted ?? false])).toEqual([
+            [m1, "kia ora", false],
+            [m2, "tēnā koe", false],
+        ])
     })
 })

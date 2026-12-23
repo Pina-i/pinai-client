@@ -209,6 +209,9 @@ function applicationMessageReviver(_key: string, value: unknown): unknown {
 /** How many epoch races a prune loses before it gives up for now. */
 const MAX_EPOCH_CONFLICTS = 5
 
+/** 2,000 entries: a message nobody archived would otherwise read the whole archive again at each start. */
+const MAX_PAGES_LOOKED = 20
+
 // A batch the IdP refuses would be refused again, and hold up every entry queued behind it.
 function refusedForGood(error: unknown): boolean {
     return (
@@ -1220,20 +1223,45 @@ export class E2eeAdapter implements IE2eePort {
         if (this.holding.standing.kind === "unchecked") await this.checkHistoryKey(idpUrl, accessToken)
         const held = this.holding.key
         if (!held) throw new Error("This device holds no current history passphrase")
+        return this.openArchive(idpUrl, accessToken, held.hak)
+    }
+
+    async archivedSince(
+        idpUrl: string,
+        accessToken: string,
+        conversationId: string,
+        since: number,
+    ): Promise<ArchivedEntry[] | null> {
+        if (this.holding.standing.kind === "unchecked") await this.checkHistoryKey(idpUrl, accessToken)
+        const held = this.holding.key
+        if (!held) return null
+        return (await this.openArchive(idpUrl, accessToken, held.hak, { conversationId, since })).entries
+    }
+
+    /** Newest first, page by page: all of it, or `only` one conversation's down to a date, `MAX_PAGES_LOOKED` at most. */
+    private async openArchive(
+        idpUrl: string,
+        accessToken: string,
+        hak: Uint8Array,
+        only?: { conversationId: string; since: number },
+    ): Promise<{ entries: ArchivedEntry[]; skipped: number }> {
         const archive = this.archive()
         const sealer = this.sealer()
 
         const entries: ArchivedEntry[] = []
         let skipped = 0
         let cursor: { after_id: string; after_created_at: string } | null = null
+        let pages = 0
         do {
+            pages++
             const page = await archive.downloadPage(idpUrl, accessToken, cursor, 100)
             for (const entry of page.entries) {
+                if (only && entry.conversation_id !== only.conversationId) continue
                 let plain: Uint8Array
                 try {
                     // Under the ids the row carries: an entry moved to others fails its tag.
                     const aad = archiveEntryAad(entry.conversation_id, entry.id)
-                    plain = await sealer.decrypt(held.hak, entry.ciphertext, entry.nonce, aad)
+                    plain = await sealer.decrypt(hak, entry.ciphertext, entry.nonce, aad)
                 } catch {
                     skipped += 1
                     continue
@@ -1243,7 +1271,9 @@ export class E2eeAdapter implements IE2eePort {
                     entries.push({ conversationId: entry.conversation_id, id: entry.id, envelope, archivedAt: entry.created_at })
                 }
             }
-            cursor = page.next_cursor
+            const oldest = page.entries.at(-1)
+            const past = only && ((oldest && Date.parse(oldest.created_at) < only.since) || pages === MAX_PAGES_LOOKED)
+            cursor = past ? null : page.next_cursor
         } while (cursor)
         return { entries, skipped }
     }
