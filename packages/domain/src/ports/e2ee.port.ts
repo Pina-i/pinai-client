@@ -381,8 +381,8 @@ export interface IE2eePort {
     /**
      * Queue an entry for the history archive: a message this device sent or read. An id is queued
      * once per page load; a no-op when the archive is unwired. Entries wait, kept across restarts
-     * under the device key, while the history key is unchecked or held — at most
-     * `ARCHIVE_BUFFER_LIMIT`, the oldest dropped —,
+     * under the device key, while the history key is unchecked, held, or in force without its words
+     * on this device yet — at most `ARCHIVE_BUFFER_LIMIT`, the oldest dropped —,
      * and go out sealed under the generation held, their ids bound as associated data, only once
      * the device is approved under it (`savesToArchive`). Refused with `approval_required`, they
      * wait again until the next check of the key or {@link IE2eePort.approvalLanded}.

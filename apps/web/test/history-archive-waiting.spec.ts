@@ -237,21 +237,21 @@ describe("the row follows the queue", () => {
         expect(uploaded(idp)).toEqual(range(2, ARCHIVE_BUFFER_LIMIT + 2).map(id).sort())
     })
 
-    it("loses everything once the standing no longer queues: a device without the words", async () => {
-        const { idp } = await account()
+    it("loses everything once the standing no longer queues: an account with no key", async () => {
+        const idp = new FakeHistoryIdp()
         const storage = new SealedRowStorage()
         const phone = historyDevice(idp, "phone", storage)
         queue(phone, [1, 2])
         await kept(phone)
         expect(await storage.row()).toEqual([id(1), id(2)])
 
-        expect((await phone.e2ee.checkHistoryKey(IDP, phone.token)).kind).toBe("no-passphrase")
+        expect((await phone.e2ee.checkHistoryKey(IDP, phone.token)).kind).toBe("no-key")
         await kept(phone)
         expect(await storage.row()).toEqual([])
     })
 
     it("drops from a run before what the standing no longer queues, as it reads them", async () => {
-        const { idp } = await account()
+        const idp = new FakeHistoryIdp()
         const storage = new SealedRowStorage()
         const headless = historyDevice(idp, "phone", storage)
         queue(headless, [1])

@@ -1113,7 +1113,8 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   `rollback` — a generation below the newest seen, or none after one —, `relabelled` — the kept
   generation's key under another number; the words are kept, nothing uploaded), `no-key`,
   `no-passphrase` (with the key's generation). Generations only move forward; words give the one
-  generation they were kept for. `newestGenerationSeen`, `approvalCarriedOver`, `buffersForArchive`;
+  generation they were kept for. `newestGenerationSeen`, `approvalCarriedOver`; `buffersForArchive`
+  — `unchecked`, `holds`, and `no-passphrase`: a device let in by a code reads before its words come;
   `carriesWordsApproval` — the leaves carry the words' approval while the standing holds the
   generation the words were kept for: words a later generation replaced approve nothing any more.
   `savesToArchive` — entries go only once `holds` is `settled`: the device approved itself with its
