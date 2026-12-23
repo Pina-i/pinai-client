@@ -531,8 +531,10 @@ gh secret set ANDROID_KEY_ALIAS --body pinai
 base64 -w0 google-services.json | gh secret set GOOGLE_SERVICES_JSON_BASE64
 ```
 
-The release PR and the tag refuse to build without the key. Without
-`GOOGLE_SERVICES_JSON_BASE64` the APK builds all the same, with no push notices.
+The release PR and the tag refuse to build without the key, and try it before
+anything else: a wrong password fails in seconds, not at the end of the build.
+Without `GOOGLE_SERVICES_JSON_BASE64` the APK builds all the same, with no push
+notices.
 
 To try the image from a checkout:
 
