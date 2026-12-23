@@ -4,12 +4,11 @@ import { arrivalLine, askingLine } from "../src/presentation/organisms/device-wa
 const at = () => "14:05"
 
 describe("askingLine", () => {
-    it("says what the request is doing, nothing while the code just waits", () => {
-        expect(askingLine({ kind: "starting" }, at)).toBe("Asking your instance for a code…")
+    it("says what the request is doing, nothing while the code is on its way or just waits", () => {
+        expect(askingLine({ kind: "starting" }, at)).toBeNull()
         const showing = { kind: "showing", code: "482913", deadline: 0, answered: false, failure: null } as const
         expect(askingLine({ ...showing, phase: "ready" }, at)).toBeNull()
         expect(askingLine({ ...showing, phase: "confirming", answered: true }, at)).toBe("Your other device is checking the code…")
-        expect(askingLine({ kind: "paused" }, at)).toBeNull()
     })
 
     it("words a code that went otherwise, and the hour's limit by the time of the next", () => {

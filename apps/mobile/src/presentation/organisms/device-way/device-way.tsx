@@ -4,12 +4,13 @@ import { Globe, History, Laptop, Smartphone, Tablet } from "lucide-react-native"
 import { Text, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Button } from "@/presentation/atoms/button/button"
+import { Skeleton } from "@/presentation/atoms/skeleton/skeleton"
 import { CodeCells } from "@/presentation/molecules/code-cells/code-cells"
 import { Group, GroupHeader, GroupRow } from "@/presentation/molecules/group/group"
 import { useDeviceWayViewModel } from "./device-way.viewmodel"
 
 export interface DeviceWayProps {
-    /** The way on screen: off it, a request nobody answered ends. */
+    /** The way on screen: a code is only ever asked for there, and stays while the user looks at another. */
     active: boolean
     deviceReady: boolean
     share: AwaitedShareState | null
@@ -37,10 +38,14 @@ export function DeviceWay(props: DeviceWayProps) {
                 <View style={styles.card}>
                     <View style={styles.head}>
                         <Text style={styles.label}>Approval code</Text>
+                        {vm.loading && <Skeleton style={styles.nextPlace} />}
                         {vm.nextCode && <Text style={styles.next}>{vm.nextCode}</Text>}
                     </View>
                     <View style={styles.cells}>
-                        <CodeCells halves={vm.halves} />
+                        <CodeCells
+                            halves={vm.halves}
+                            loading={vm.loading}
+                        />
                     </View>
                     <Text style={styles.instruction}>
                         {props.instruction ?? "On a phone or laptop where you're signed in, open Pīna'i and type this code."}
@@ -62,11 +67,17 @@ export function DeviceWay(props: DeviceWayProps) {
                     )}
                 </View>
             </Group>
-            {vm.approvers.length > 0 && (
+            {vm.approvers?.length !== 0 && (
                 <>
                     <GroupHeader>You can approve from</GroupHeader>
                     <Group>
-                        {vm.approvers.map((device) => {
+                        {vm.approvers === null && (
+                            <GroupRow>
+                                <Skeleton style={styles.iconPlace} />
+                                <Skeleton style={styles.devicePlace} />
+                            </GroupRow>
+                        )}
+                        {vm.approvers?.map((device) => {
                             const Icon = deviceIcon(device.kind, device.client)
                             return (
                                 <GroupRow key={device.deviceId}>
@@ -116,6 +127,7 @@ const styles = StyleSheet.create((theme) => ({
         letterSpacing: 0.22,
         color: theme.colors.mutedForeground,
     },
+    nextPlace: { width: 88, height: 10 },
     cells: { marginTop: 14 },
     instruction: {
         marginTop: 14,
@@ -139,6 +151,8 @@ const styles = StyleSheet.create((theme) => ({
         fontSize: 15,
         color: theme.colors.foreground,
     },
+    iconPlace: { width: 18, height: 18 },
+    devicePlace: { width: 150, height: 11 },
     footer: {
         flexDirection: "row",
         alignItems: "center",

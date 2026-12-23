@@ -96,7 +96,7 @@ export function RecoveryRestorePage({ variant = "new-device" }: { variant?: Rest
             ) : vm.offersWayIn ? (
                 <SegmentedTabs tabs={tabs} selected={vm.tab} onChange={vm.setTab} label="How to let this device in" isDisabled={vm.busy}>
                     <PassCard>
-                        {/* Mounted on every tab: an exchange another device answered, and the approval it brings, outlive a look elsewhere. */}
+                        {/* Mounted on every tab: the code, and the approval it brings, outlive a look elsewhere. */}
                         <SegmentedTabPanel id="device" keepMounted>
                             <ApproveFromAnotherDevice
                                 ready={vm.deviceReady}

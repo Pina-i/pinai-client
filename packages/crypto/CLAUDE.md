@@ -828,8 +828,8 @@ vitest setup, so a package's specs sit there until it needs its own.
   turned out.
 - `apps/web/test/onboarding-pages.spec.ts` — the gate hook's re-checks (throttle, trust
   events, the newest deciding, a failure, an unmount or a sign-out mid-check), the tick
-  gated on it, the new-device and reset pages as Pass: the tabs, a request ended by leaving
-  its tab, the words tab, start over from each (the password asked again first, the words
+  gated on it, the new-device and reset pages as Pass: the tabs, a code kept
+  from tab to tab, the words tab, start over from each (the password asked again first, the words
   only after the IdP's `204`, a `401`, a conflict), the unknown change on a device that never
   held words, the words replaced on a device found approved, a device holding words sent on to
   the app at the page's check.

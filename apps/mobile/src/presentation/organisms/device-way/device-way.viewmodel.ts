@@ -1,5 +1,4 @@
 import { approvingDevices, codeHalves, nextCodeWording, SHARE_WAIT_AFTER_IN_MS } from "@pinai/domain/models/approval-handshake"
-import type { DeviceListEntry } from "@pinai/domain/models/device"
 import { useEffect, useRef, useState } from "react"
 import { getDeviceDirectoryPort, getE2eePort } from "@/ioc"
 import { warnE2ee } from "@/presentation/_libs/warn-e2ee"
@@ -18,8 +17,7 @@ export function useDeviceWayViewModel({ active, deviceReady, share, onApproved, 
     const idpUrl = useAppStore((s) => s.idpUrl)
     const { state, entering, newCode } = useApprovalAsking(deviceReady, active)
     const [now, setNow] = useState(() => Date.now())
-    const [thisDeviceId, setThisDeviceId] = useState<string | null>(null)
-    const [devices, setDevices] = useState<DeviceListEntry[]>([])
+    const [approvers, setApprovers] = useState<ReturnType<typeof approvingDevices> | null>(null)
     const onApprovedRef = useRef(onApproved)
     const onInRef = useRef(onIn)
     useEffect(() => {
@@ -53,23 +51,18 @@ export function useDeviceWayViewModel({ active, deviceReady, share, onApproved, 
     }, [counting])
 
     useEffect(() => {
-        if (!deviceReady || !idpUrl) return
-        let live = true
-        void getE2eePort()
-            .getDeviceId()
-            .then((id) => {
-                if (live) setThisDeviceId(id)
-            })
-            .catch((error: unknown) => warnE2ee("reading this device's id", error))
         const accessToken = useAppStore.getState().accessToken
-        if (accessToken) {
-            void getDeviceDirectoryPort()
-                .listDevices(idpUrl, accessToken)
-                .then((list) => {
-                    if (live) setDevices(list.devices)
-                })
-                .catch((error: unknown) => warnE2ee("listing the devices that can approve", error))
-        }
+        if (!deviceReady || !idpUrl || !accessToken) return
+        let live = true
+        void Promise.all([getE2eePort().getDeviceId(), getDeviceDirectoryPort().listDevices(idpUrl, accessToken)])
+            .then(([thisDevice, { devices }]) => approvingDevices(devices, thisDevice))
+            .catch((error: unknown) => {
+                warnE2ee("listing the devices that can approve", error)
+                return []
+            })
+            .then((found) => {
+                if (live) setApprovers(found)
+            })
         return () => {
             live = false
         }
@@ -80,6 +73,8 @@ export function useDeviceWayViewModel({ active, deviceReady, share, onApproved, 
     const action = state.kind === "stopped" ? "New code" : approved && isIn && share?.kind === "unusable" ? "Go on without it" : null
 
     return {
+        /** The code is on its way: its place holds its shape. */
+        loading: state.kind === "starting",
         halves: shown ? codeHalves(shown.code) : null,
         nextCode: shown && !shown.answered ? nextCodeWording(shown.deadline, now) : null,
         line: approved ? arrivalLine(entering, share) : askingLine(state, timeOfDay),
@@ -88,7 +83,7 @@ export function useDeviceWayViewModel({ active, deviceReady, share, onApproved, 
             if (approved) onInRef.current()
             else newCode()
         },
-        // Not before this device is known: it would list itself.
-        approvers: thisDeviceId ? approvingDevices(devices, thisDeviceId) : [],
+        /** `null` until the list is read. */
+        approvers,
     }
 }

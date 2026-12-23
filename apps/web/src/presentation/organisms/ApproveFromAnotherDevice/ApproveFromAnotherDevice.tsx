@@ -3,6 +3,7 @@ import { Check, ChevronsRight, History, Laptop, Monitor, Smartphone, Tablet } fr
 import type { DeviceKind } from "@pinai/domain/models/device"
 import type { AwaitedShareState } from "@pinai/domain/usecases/e2ee/accept-history-share.usecase"
 import { Button } from "@/presentation/atoms/Button/Button"
+import { Skeleton } from "@/presentation/atoms/Skeleton/Skeleton"
 import { cn } from "@/presentation/_libs/utils"
 
 import { useApproveFromAnotherDeviceViewModel } from "./ApproveFromAnotherDevice.viewmodel"
@@ -12,7 +13,7 @@ const RING = 2 * Math.PI * 15
 interface ApproveFromAnotherDeviceProps {
     /** The device is registered and named on its session: a request can open. */
     ready: boolean
-    /** Its tab is open: leaving it ends the request, coming back opens one. */
+    /** Its tab is open: a code is only ever asked for there, and stays while the user looks at another. */
     active: boolean
     /** This device's label until the instance's list names it. */
     fallbackLabel: string
@@ -48,8 +49,9 @@ export function ApproveFromAnotherDevice({
     return (
         <section aria-label="Approve from another device">
             <div className="px-[30px] pb-[22px] pt-[26px] max-[440px]:px-5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex min-h-[26px] items-center justify-between gap-3">
                     <p className="fact text-acc">Approval code</p>
+                    {vm.loading && <Skeleton className="h-[26px] w-[138px]" />}
                     {vm.nextCode && vm.ringFraction !== null && (
                         <span className="inline-flex h-[26px] items-center gap-[7px] rounded-full border border-line bg-surf2 pl-1.5 pr-2.5">
                             <svg width="18" height="18" viewBox="0 0 36 36" aria-hidden>
@@ -77,7 +79,7 @@ export function ApproveFromAnotherDevice({
                         This device is approved.
                     </p>
                 ) : (
-                    <CodeDigits halves={vm.halves} />
+                    <CodeDigits halves={vm.halves} loading={vm.loading} />
                 )}
 
                 {!approved && (
@@ -87,7 +89,7 @@ export function ApproveFromAnotherDevice({
                 )}
                 {/* Mounted throughout, so each change is announced. */}
                 <p role="status" className="m-0 mt-2 min-h-[1lh] text-center text-[12.5px] text-muted-foreground">
-                    {vm.status}
+                    {vm.loading ? <span className="sr-only">Asking your instance for a code…</span> : vm.status}
                 </p>
                 {vm.action && (
                     <div className="mt-3 flex justify-center">
@@ -116,8 +118,14 @@ export function ApproveFromAnotherDevice({
                 <div className="min-w-0">
                     <p className="m-0 mb-2 text-[11px] font-medium text-muted-foreground">Approve from</p>
                     <div className="flex flex-col gap-2">
-                        {vm.approvers.length === 0 && <span className="text-[13px] text-muted-foreground">Another of your devices</span>}
-                        {vm.approvers.map((d) => (
+                        {vm.approvers === null && (
+                            <div className="flex items-center gap-2.5">
+                                <Skeleton shape="block" className="h-[34px] w-[34px] rounded-[12px]" />
+                                <Skeleton className="w-24" />
+                            </div>
+                        )}
+                        {vm.approvers?.length === 0 && <span className="text-[13px] text-muted-foreground">Another of your devices</span>}
+                        {vm.approvers?.map((d) => (
                             <div key={d.deviceId} className="flex items-center gap-2.5">
                                 <DeviceIcon kind={d.kind} />
                                 <span className="min-w-0 break-words text-[13px] text-foreground">{d.label}</span>
@@ -137,25 +145,32 @@ export function ApproveFromAnotherDevice({
     )
 }
 
-function CodeDigits({ halves }: { halves: [string, string] | null }) {
+const TILE = "h-[76px] w-14 rounded-[14px] max-[520px]:h-16 max-[520px]:w-11 max-[440px]:h-14 max-[440px]:w-[38px] max-[440px]:rounded-[11px]"
+
+/** The six digits, 3 + 3: their tiles' shape while the code is on its way, empty tiles when there is none. */
+function CodeDigits({ halves, loading }: { halves: [string, string] | null; loading: boolean }) {
     const [first, second] = halves ?? ["", ""]
-    const tile = (digit: string | undefined, key: string) => (
-        <span
-            key={key}
-            className={cn(
-                "title relative flex h-[76px] w-14 items-center justify-center rounded-[14px] border border-line2 bg-surf2",
-                "text-[50px] leading-none text-foreground max-[520px]:h-16 max-[520px]:w-11 max-[520px]:text-[40px]",
-                "max-[440px]:h-14 max-[440px]:w-[38px] max-[440px]:rounded-[11px] max-[440px]:text-[32px]",
-            )}
-        >
-            {digit ?? ""}
-            <i className="absolute bottom-2.5 left-3.5 right-3.5 h-0.5 rounded-sm bg-action max-[440px]:bottom-2 max-[440px]:left-2.5 max-[440px]:right-2.5" />
-        </span>
-    )
+    const tile = (digit: string | undefined, key: string) =>
+        loading ? (
+            <Skeleton key={key} shape="block" className={cn(TILE, "shrink")} />
+        ) : (
+            <span
+                key={key}
+                className={cn(
+                    TILE,
+                    "title relative flex items-center justify-center border border-line2 bg-surf2",
+                    "text-[50px] leading-none text-foreground max-[520px]:text-[40px] max-[440px]:text-[32px]",
+                )}
+            >
+                {digit ?? ""}
+                <i className="absolute bottom-2.5 left-3.5 right-3.5 h-0.5 rounded-sm bg-action max-[440px]:bottom-2 max-[440px]:left-2.5 max-[440px]:right-2.5" />
+            </span>
+        )
     return (
         <div
             role="img"
-            aria-label={halves ? `Approval code ${spelled(first)}, ${spelled(second)}` : "Approval code coming"}
+            aria-busy={loading}
+            aria-label={halves ? `Approval code ${spelled(first)}, ${spelled(second)}` : loading ? "Approval code coming" : "No approval code"}
             className="mt-[22px] flex items-center justify-center gap-2 max-[440px]:gap-1.5"
         >
             {[0, 1, 2].map((i) => tile(first[i], `a${i}`))}

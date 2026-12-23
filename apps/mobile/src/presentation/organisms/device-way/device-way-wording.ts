@@ -20,8 +20,9 @@ function wentWith(failure: HandshakeFailure | null): string {
 /** The line under the code while this device asks; `time` words a moment of the day. */
 export function askingLine(state: AskingState, time: (at: number) => string): string | null {
     switch (state.kind) {
+        // The code's place shows it is coming.
         case "starting":
-            return "Asking your instance for a code…"
+            return null
         case "showing":
             if (state.phase === "confirming") return "Your other device is checking the code…"
             if (state.phase === "approving") return "Approving this device…"
@@ -31,8 +32,6 @@ export function askingLine(state: AskingState, time: (at: number) => string): st
             return `Too many codes asked for this hour. A new one at ${time(state.until)}.`
         case "stopped":
             return wentWith(state.failure)
-        case "paused":
-            return null
         case "approved":
             return "This device is approved."
         case "holds":

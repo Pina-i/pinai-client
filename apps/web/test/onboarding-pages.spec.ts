@@ -438,21 +438,20 @@ describe("the new-device page, drawn as Pass", () => {
         expect(button("Back to Pīna'i")).toBeUndefined()
     })
 
-    it("leaving “Another device” ends its request; coming back opens one at once", async () => {
+    it("leaving “Another device” keeps its code: the same one, still open, when the user comes back", async () => {
         const { idp, phone, net } = await account()
         signIn(phone, idp, net)
         await render(page, "/onboarding/recovery-restore")
         await until(() => shownCode().length === 6)
-        const first = net.last()
+        const code = shownCode()
 
         await press(tab("My 24 words"))
-        await until(() => !net.isOpen(first))
         expect(openTab()).toBe("My 24 words")
         await advance(60_000)
-        expect(net.requests.size).toBe(1)
 
         await press(tab("Another device"))
-        await until(() => net.requests.size === 2 && shownCode().length === 6)
+        expect(shownCode()).toBe(code)
+        expect(net.requests.size).toBe(1)
         expect(net.isOpen(net.last())).toBe(true)
     })
 

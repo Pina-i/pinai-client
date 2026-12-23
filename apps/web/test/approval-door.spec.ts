@@ -649,7 +649,7 @@ describe("the asking section's view model", () => {
         expect(vm.halves).toEqual([code.slice(0, 3), code.slice(3)])
         expect(vm.nextCode).toBe("new in 10 min")
         expect(vm.ringFraction).toBeGreaterThan(0.99)
-        expect(vm.approvers.map((d) => d.label)).toEqual(["Firefox on Linux"])
+        expect(vm.approvers?.map((d) => d.label)).toEqual(["Firefox on Linux"])
         expect(vm.status).toBeNull()
         expect(vm.action).toBeNull()
         expect(openOnes(net)).toHaveLength(1)
@@ -675,7 +675,7 @@ describe("the asking section's view model", () => {
         expect(net.isOpen(net.last())).toBe(false)
     })
 
-    it("asks nothing while another tab is open; its tab opening opens a request, leaving it ends it, coming back opens another", async () => {
+    it("asks nothing while another tab is open; its tab opening opens a request, the same when the user leaves it and comes back", async () => {
         const { phone, net } = await account()
         signIn(phone, net.deps(phone))
         active = false
@@ -687,20 +687,18 @@ describe("the asking section's view model", () => {
         await act(async () => root?.render(providers(createElement(Section))))
         await until(() => vm.halves !== null)
         const first = net.last()
+        const halves = vm.halves
 
         active = false
         await act(async () => root?.render(providers(createElement(Section))))
-        await until(() => vm.state.kind === "paused")
-        expect(net.isOpen(first)).toBe(false)
-        expect(vm.halves).toBeNull()
         await advance(60_000)
-        expect(net.requests.size).toBe(1)
+        expect(openOnes(net)).toEqual([first])
 
         active = true
         await act(async () => root?.render(providers(createElement(Section))))
-        await until(() => vm.halves !== null)
-        expect(net.last()).not.toBe(first)
-        expect(openOnes(net)).toEqual([net.last()])
+        await advance(100)
+        expect(vm.halves).toEqual(halves)
+        expect(net.requests.size).toBe(1)
     })
 
     it("waits for “New code” after a code someone answered, and reads nothing while the page is hidden", async () => {
@@ -796,7 +794,7 @@ describe("the asking section's view model", () => {
 
     it("words what is happening", () => {
         const showing = { kind: "showing", code: "482913", deadline: 0, answered: false, failure: null } as const
-        expect(askingStatus({ kind: "starting" })).toBe("Asking your instance for a code…")
+        expect(askingStatus({ kind: "starting" })).toBeNull()
         expect(askingStatus({ ...showing, phase: "waiting" })).toBeNull()
         expect(askingStatus({ ...showing, phase: "confirming", answered: true })).toBe("Your other device is checking the code…")
         expect(askingStatus({ kind: "stopped", failure: "wrong-code" })).toBe("That code didn't match on your other device.")

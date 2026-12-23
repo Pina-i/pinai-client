@@ -457,11 +457,12 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   until the asker approved it back; the `device_approved` refetch and the sync share then.
 - `ApprovalAsking` — the asking page: `tick` one at a time, `nextDelay` for the
   next, `mayAsk` checked before each open, the hourly budget passed in so it
-  outlives a remount; `stopped` (a code that went otherwise) and `paused` (the
-  page set it aside) wait for `again`; `stop({ keepalive })` ends the request.
-  `pause` ends only a request nobody answered: an exchange another device took
-  part in goes on, approval included; an `again` made while a pause waits on a
-  tick wins (`asks`).
+  outlives a remount; `stopped` (a code that went otherwise) waits for `again`;
+  `stop({ keepalive })` ends the request. `setOnScreen(false)` — the page shows
+  another way: the code open stays, the same on the way back (a new one each time
+  would give the instance more guesses, use up the hour's and prompt the other
+  devices again), and none is asked for until `setOnScreen(true)`, one run out
+  meanwhile included.
 - `ApprovedEntry` — the asking device once approved: `registerIdentityUseCase` until it
   is in, `nextDelay` 2 → 4 → 8 → 15 → 30 s (`enterDelay`), `waiting` past
   `STILL_WAITING_AFTER_MS` (20 s: the approving device hasn't finished), `refused` only on
