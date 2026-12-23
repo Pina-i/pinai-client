@@ -423,11 +423,12 @@ later and kept with the run only.
 
 The release key is made once, kept somewhere safe off GitHub (an app signed by a
 lost key can never be updated, only reinstalled), and handed to the workflow as
-secrets:
+secrets. Its name (`-dname`) is public: anyone can read it in the APK.
 
 ```bash
 keytool -genkeypair -v -storetype PKCS12 -keystore pinai-release.keystore \
-  -alias pinai -keyalg RSA -keysize 4096 -validity 10000
+  -alias pinai -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=Pinai, O=Pina-i"
 base64 -w0 pinai-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
 gh secret set ANDROID_KEYSTORE_PASSWORD     # asks for it
 gh secret set ANDROID_KEY_PASSWORD          # the same one: PKCS12 has one password
