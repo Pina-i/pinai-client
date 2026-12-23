@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.4](https://github.com/Pina-i/pinai-client/compare/v0.5.3...v0.5.4) (2026-12-23)
+
+
+### Features
+
+* **web:** the web app's files in each release, to host it without Docker ([5e627b2](https://github.com/Pina-i/pinai-client/commit/5e627b29d8fc332e6d08e6ba436e82bd8d45c0c8))
+* **web:** the web app's files in each release, to host it without Docker ([3b4803b](https://github.com/Pina-i/pinai-client/commit/3b4803b939746927cb832f4034587c3e48230b7d))
+
+
+### Bug Fixes
+
+* bring the account's devices in before a conversation's first message ([57dcb96](https://github.com/Pina-i/pinai-client/commit/57dcb96a8360954f641aa456cd10d4899dad978e))
+* keep a conversation going when a commit's answer is lost ([4d84ad4](https://github.com/Pina-i/pinai-client/commit/4d84ad4a6620dfd74c759dc2bae6fb78b7b0d44b))
+* keep for the history backup what a device reads before its words come ([b10b116](https://github.com/Pina-i/pinai-client/commit/b10b116c0efadd3ac5ce4c8a8e51e73d798a41f5))
+* keep in the history backup what a device reads before it holds the words ([9de2348](https://github.com/Pina-i/pinai-client/commit/9de234806c5b37025bf8797ea184ab0ad57b8580))
+* messages left [encrypted] and conversations stuck on one device ([1c85fce](https://github.com/Pina-i/pinai-client/commit/1c85fce4b77598dfcfe520b607de5f5566eceb91))
+* read a contact's first message when it comes before its Welcome ([a34de98](https://github.com/Pina-i/pinai-client/commit/a34de98dbec7c3575e455bd92f12fbf49e4ffb2f))
+* read messages from before a device was in from the history backup ([aabcd78](https://github.com/Pina-i/pinai-client/commit/aabcd786d456cee86cb7e3e2ff5a74a5c3453f9b))
+* save once what a device read before it held the words ([44b1525](https://github.com/Pina-i/pinai-client/commit/44b1525db31e7161f79eaae6d288c76be2b6dfeb))
+
 ## [0.5.3](https://github.com/Pina-i/pinai-client/compare/v0.5.2...v0.5.3) (2026-12-23)
 
 
