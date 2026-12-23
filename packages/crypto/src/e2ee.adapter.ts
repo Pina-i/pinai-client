@@ -1940,7 +1940,24 @@ export class E2eeAdapter implements IE2eePort {
                 console.warn(`addContactToGroup: device ${keyPackage.device_id} left to its siblings`, e)
             }
         }
-        if (isFirstMessage) this.announceGroupHeld(conversationId)
+        if (!isFirstMessage) return
+        await this.inviteOwnDevices(idpUrl, accessToken, conversationId)
+        this.announceGroupHeld(conversationId)
+    }
+
+    /**
+     * The account's approved devices into a group just founded, before its first message: one added after reads nothing
+     * written before. One left out holds nothing up: the sync `onGroupHeld` starts tries it again.
+     */
+    private async inviteOwnDevices(idpUrl: string, accessToken: string, conversationId: ConversationId): Promise<void> {
+        const verdict = this.verdictSnapshot()
+        if (!verdict) return
+        try {
+            await this.doAddOwnDevices(idpUrl, accessToken, conversationId, verdict)
+        } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn(`inviteOwnDevices: the account's devices left to the next sync of ${conversationId}`, e)
+        }
     }
 
     private async forgetFoundedGroup(conversationId: ConversationId): Promise<void> {

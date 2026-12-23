@@ -1934,6 +1934,93 @@ describe("MLS E2EE — a device acting on approval judges its account's leaves",
     const leavesOf = async (ctx: AdapterCtx) =>
         (await ctx.mls.groupLeaves(conversationId)).map((leaf) => [leaf.credential?.device_id, leaf.credential?.drk_pub])
 
+    describe("founding a conversation", () => {
+        const founded: ConversationId = "cdcd1111-2222-3333-4444-555566667777"
+        const says = async (ctx: AdapterCtx, token: string, ciphertext: Uint8Array) =>
+            ((await ctx.e2ee.decryptInbound(founded, ciphertext, { idpUrl: issuer, accessToken: token }))?.body as TextBody).text
+
+        /** Dan's laptop, which reviewed the list, with a phone it approved and a tablet nobody did; Eve, whom no one wrote to yet. */
+        async function aboutToWrite(options: { holding?: boolean } = {}) {
+            const account = await danAccount(options)
+            const { directory, laptop, self, rows } = account
+            const eve = await registered(directory, "eve-token", eveActor)
+            const phone = await registered(directory, "phone-token", danActor)
+            const tablet = await registered(directory, "tablet-token", danActor)
+            const [phoneRow, tabletRow] = [await asListed(phone, danActor), await asListed(tablet, danActor)]
+            rows.push(listedDevice(phoneRow, [approvedBy(self, phoneRow)]), listedDevice(tabletRow))
+            await laptop.e2ee.reviewDevices(issuer, "laptop-token", danActor, rows)
+            return { ...account, eve, phone, tablet, phoneRow }
+        }
+
+        /** What claiming a KeyPackage of Dan's devices does; Eve's go as they are. */
+        function claimsOf(directory: InMemoryKeyDirectory, dans: (claimed: () => Promise<ClaimedKeyPackage>) => Promise<ClaimedKeyPackage>) {
+            const claim = directory.claimKeyPackage.bind(directory)
+            return vi
+                .spyOn(directory, "claimKeyPackage")
+                .mockImplementation((idpUrl, token, actor, deviceId) =>
+                    actor === danActor ? dans(() => claim(idpUrl, token, actor, deviceId)) : claim(idpUrl, token, actor, deviceId),
+                )
+        }
+
+        it("brings the account's approved devices in before the first message: the phone reads it, and the answer", async () => {
+            const { directory, laptop, eve, phone, tablet } = await aboutToWrite()
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+            const first = await laptop.e2ee.encryptOutbound(founded, text("kia ora"))
+
+            await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+            await eve.e2ee.catchUp(issuer, "eve-token", founded)
+            expect(await says(eve, "eve-token", first)).toBe("kia ora")
+            const answer = await eve.e2ee.encryptOutbound(founded, text("tēnā koe"))
+            await phone.e2ee.consumePendingWelcomes(issuer, "phone-token", danActor)
+            expect([await says(phone, "phone-token", first), await says(phone, "phone-token", answer)]).toEqual(["kia ora", "tēnā koe"])
+            await tablet.e2ee.consumePendingWelcomes(issuer, "tablet-token", danActor)
+            expect(await tablet.e2ee.heldGroups()).toEqual([])
+            expect(directory.epochConflicts).toBe(0)
+        })
+
+        it("writes all the same when a device can't be added, left to the next sync", async () => {
+            const { directory, laptop, eve, phone, phoneRow, deps } = await aboutToWrite()
+            const claim = claimsOf(directory, async () => Promise.reject(new IdpError(409, "conflict", "No KeyPackage left")))
+            const held = vi.fn()
+            laptop.e2ee.onGroupHeld(held)
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+            const first = await laptop.e2ee.encryptOutbound(founded, text("kia ora"))
+
+            expect(held).toHaveBeenCalledExactlyOnceWith(founded)
+            await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+            expect(await says(eve, "eve-token", first)).toBe("kia ora")
+            claim.mockRestore()
+            await syncOwnGroupsUseCase(issuer, "laptop-token", danActor, [founded], deps)
+            expect(directory.welcomeRouting.filter((w) => w.conversation_id === founded).map((w) => w.recipient_device_id)).toContain(phoneRow.deviceId)
+            await phone.e2ee.consumePendingWelcomes(issuer, "phone-token", danActor)
+            expect(await phone.e2ee.heldGroups()).toEqual([founded])
+        })
+
+        it("writes all the same when the commit adding a device is lost on its way", async () => {
+            const { directory, laptop, eve } = await aboutToWrite()
+            claimsOf(directory, async (claimed) => {
+                directory.failNextCommit = true
+                return claimed()
+            })
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+            const first = await laptop.e2ee.encryptOutbound(founded, text("kia ora"))
+
+            await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+            expect(await says(eve, "eve-token", first)).toBe("kia ora")
+        })
+
+        it("adds none of the account's devices without the words", async () => {
+            const { directory, laptop } = await aboutToWrite({ holding: false })
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+
+            expect(directory.welcomeRouting.filter((w) => w.conversation_id === founded).map((w) => w.recipient_actor_uri)).toEqual([eveActor])
+        })
+    })
+
     it("adds a sibling found approved, and never one nobody approved", async () => {
         const { directory, bob, laptop, self, rows, sync } = await danAccount()
         const phone = await registered(directory, "phone-token", danActor)

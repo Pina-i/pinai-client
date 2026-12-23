@@ -305,6 +305,10 @@ Three collaborators could not come, and the shape of each is the mobile work:
     one held, or epoch 1 lost to another founding (`409`), is `GroupToJoin`: the
     send waits for the join instead of using up a KeyPackage of each of the
     contact's devices.
+    A founding brings the account's approved devices in too (`inviteOwnDevices`, on
+    the last verdict), before the caller encrypts the first message: added after, they
+    would never read it. One that can't be added doesn't hold the message up: the
+    fanout tries it again.
   - **`refreshOwnLeaf`** — a commit putting the credential the device makes now
     into its own leaf when the leaf carries another: one from before the leaf
     binding, before a renewal — a registration under way is waited for —, or
@@ -613,7 +617,9 @@ above, the sections above win.
   `mls_commit` push, so a device sends at the epoch the others are at.
 - `onGroupHeld(listener)` fires after this device founds a group
   (`addContactToGroup` on a first send) or joins one
-  (`consumePendingWelcomes`): the moment its siblings can be added.
+  (`consumePendingWelcomes`): the moment its siblings can be added —
+  those a founding couldn't bring in itself. The fanout syncs that group, listed
+  yet or not.
 - Every member's Welcome carries the ratchet tree: the wasm crate's
   `join_config` sets the extension on join, and a group joined before
   takes it when loaded.

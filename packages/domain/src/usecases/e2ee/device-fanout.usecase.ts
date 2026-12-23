@@ -17,13 +17,15 @@ export interface DeviceFanoutDeps {
 /**
  * When the groups this device holds are kept in step with the account's devices (`syncOwnGroupsUseCase`), for every
  * client: once the platform holds a device list, at each change of what a review reads of it (`deviceListKey`: a
- * refetch that changed nothing runs nothing), of the conversation ids, and on a group held. While a sibling stays
+ * refetch that changed nothing runs nothing), of the conversation ids, and on a group held, listed yet or not. While a sibling stays
  * `unclaimed` it runs again after `unclaimedRetryDelay`, until none is left. Nothing after `stop`.
  */
 export class DeviceFanout {
     private live = false
     private listKey: string | null = null
     private conversationIds: readonly ConversationId[] = []
+    // Groups held since the start: one just founded or joined may not be listed yet.
+    private readonly held = new Set<ConversationId>()
     private idsKey = ""
     private attempts = 0
     private retry: ReturnType<typeof setTimeout> | undefined
@@ -39,7 +41,11 @@ export class DeviceFanout {
         this.live = true
         const { e2ee, refreshDevices } = this.deps
         // A group founded or joined changes neither the device list nor, often, the ids.
-        this.stops = [e2ee.onGroupHeld(() => this.run()), e2ee.onDeviceRegistered(refreshDevices)]
+        const groupHeld = (conversationId: ConversationId) => {
+            this.held.add(conversationId)
+            this.run()
+        }
+        this.stops = [e2ee.onGroupHeld(groupHeld), e2ee.onDeviceRegistered(refreshDevices)]
         this.run()
     }
 
@@ -71,7 +77,7 @@ export class DeviceFanout {
         const { session, sync, report } = this.deps
         const accessToken = session.accessToken()
         if (!accessToken) return
-        sync(session.idpUrl, accessToken, session.actorUri, this.conversationIds).then(
+        sync(session.idpUrl, accessToken, session.actorUri, [...new Set([...this.conversationIds, ...this.held])]).then(
             (outcome) => this.settle(outcome),
             (e: unknown) => report("keeping the groups in step", e),
         )
