@@ -145,7 +145,11 @@ jobs:
         with:
           name: desktop-out
           path: apps/desktop/out
+      # The Mac app's signature is ad hoc, no secret in it: made on a pull request too, where
+      # electron-builder skips signing by default, or the check below finds none.
       - run: pnpm --filter @pinai/desktop package ${{ matrix.args }}
+        env:
+          CSC_FOR_PULL_REQUEST: "true"
       - if: runner.os == 'macOS'
         run: codesign --verify --deep --strict --verbose=2 apps/desktop/dist/mac-universal/Pinai.app
       - if: startsWith(github.ref, 'refs/tags/v')
