@@ -33,6 +33,14 @@ export interface ExternalJoinOutput extends CommitOutput {
     leaves: MlsLeaf[]
 }
 
+/** A message this device wrote itself, which it holds no key to read — its own commit, back from the DS, among them. */
+export class OwnMessage extends Error {
+    constructor(cause?: unknown) {
+        super("This device wrote this message itself", { cause })
+        this.name = "OwnMessage"
+    }
+}
+
 /**
  * Categorises the result of {@link IMlsEngine.processMessage} so the
  * caller can route without poking at MLS internals.
@@ -42,8 +50,9 @@ export type ProcessOutcome =
     /**
      * `leavesMet`: the leaves it brought in or replaced, this device's own left out. `joiner`: for an
      * external commit — a device committing itself in —, the leaf it brought in; `null` for a member's.
+     * `removed`: whom the leaves it put out named.
      */
-    | { kind: "commit"; leavesMet: MlsLeaf[]; joiner: MlsLeaf | null }
+    | { kind: "commit"; leavesMet: MlsLeaf[]; joiner: MlsLeaf | null; removed: (LeafCredential | null)[] }
     /** A proposal, ignored: never kept, so no commit of this device's carries it. */
     | { kind: "proposal" }
 
@@ -175,6 +184,7 @@ export interface IMlsEngine {
     /**
      * An external commit removing a leaf of another account than its joiner's
      * (`refusesExternalCommit`) is refused as an invalid commit is — thrown, nothing merged.
+     * {@link OwnMessage} for one of this device's own, of the epoch it is at.
      */
     processMessage(
         conversationId: ConversationId,

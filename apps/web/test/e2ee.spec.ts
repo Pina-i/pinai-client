@@ -182,7 +182,7 @@ describe("mls adapter — what a device checks of a leaf", () => {
         const outcome = await bob.processMessage(conversationId, addCarol.commit)
 
         const carolsLeaf = await carol.inspectKeyPackage(carolsPackage)
-        expect(outcome).toEqual({ kind: "commit", leavesMet: [{ leafIndex: 2, own: false, ...carolsLeaf }], joiner: null })
+        expect(outcome).toEqual({ kind: "commit", leavesMet: [{ leafIndex: 2, own: false, ...carolsLeaf }], joiner: null, removed: [] })
         const leaves = await bob.groupLeaves(conversationId)
         expect(leaves.map((l) => [l.leafIndex, l.own])).toEqual([[0, false], [1, true], [2, false]])
         expect(await bob.ownLeafSignatureKey()).toEqual(leaves[1].signatureKey)
@@ -207,6 +207,7 @@ describe("mls adapter — what a device checks of a leaf", () => {
             kind: "commit",
             leavesMet: [{ leafIndex: 0, own: false, credential: renewed, signatureKey: own.signatureKey }],
             joiner: null,
+            removed: [],
         })
         const after = await bob.processMessage(
             conversationId,
@@ -266,7 +267,7 @@ describe("mls adapter — a device joining by external commit", () => {
         expect(await laptop.getEpoch(conversationId)).toBe(join.epoch)
         expect(join.leaves).toEqual(await laptop.groupLeaves(conversationId))
         const own = (await laptop.groupLeaves(conversationId)).find((leaf) => leaf.own)!
-        expect(outcome).toEqual({ kind: "commit", leavesMet: [{ ...own, own: false }], joiner: { ...own, own: false } })
+        expect(outcome).toEqual({ kind: "commit", leavesMet: [{ ...own, own: false }], joiner: { ...own, own: false }, removed: [] })
         expect(own.credential?.actor_uri).toBe("https://idp.example.com/users/alice")
         const hello = await laptop.encryptApplication(conversationId, new TextEncoder().encode("back"))
         expect(await bob.processMessage(conversationId, hello)).toMatchObject({ kind: "application" })

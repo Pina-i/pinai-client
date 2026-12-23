@@ -3009,3 +3009,203 @@ describe("MLS E2EE — the members of a conversation a device joins by itself", 
         expect(bobSees).toEqual([])
     })
 })
+
+describe("MLS E2EE — this device's own commit, its answer lost", () => {
+    const conversationId: ConversationId = "efef1111-2222-3333-4444-555566667777"
+    const issuer = "https://idp.shared.example"
+    const [aliceActor, bobActor, carolActor] = ["alice", "bob", "carol"].map((name) => asActorUri(`${issuer}/users/${name}_o1w2n`))
+    const text = (t: string): ApplicationMessage<TextBody> => ({ version: 1, kind: "text", body: { text: t } })
+    const catchUp = (ctx: AdapterCtx, token: string) => ctx.e2ee.catchUp(issuer, token, conversationId)
+    const addCarol = (ctx: AdapterCtx) => ctx.e2ee.addContactToGroup(issuer, "alice-token", conversationId, carolActor)
+    const joinsFromWelcome = (ctx: AdapterCtx, token: string, actor: ActorUri) => ctx.e2ee.consumePendingWelcomes(issuer, token, actor)
+
+    async function reads(from: AdapterCtx, to: AdapterCtx, token: string, words: string) {
+        const sent = await from.e2ee.encryptOutbound(conversationId, text(words))
+        const read = await to.e2ee.decryptInbound(conversationId, sent, { idpUrl: issuer, accessToken: token })
+        expect((read?.body as TextBody).text).toBe(words)
+    }
+
+    /** Alice, holding her words, in a group with Bob; Carol registered, in nothing yet. */
+    async function aliceWithBob() {
+        const directory = new InMemoryKeyDirectory()
+        directory.senderIssuer = issuer
+        const history = new FakeHistoryIdp()
+        const alice = await buildAdapter(directory, "alice-token", aliceActor, history)
+        await alice.e2ee.register(issuer, "alice-token", aliceActor)
+        await (await accountKey(history)).hold(alice)
+        const bob = await buildAdapter(directory, "bob-token", bobActor)
+        const carol = await buildAdapter(directory, "carol-token", carolActor)
+        await bob.e2ee.register(issuer, "bob-token", bobActor)
+        await carol.e2ee.register(issuer, "carol-token", carolActor)
+        await alice.e2ee.addContactToGroup(issuer, "alice-token", conversationId, bobActor)
+        await joinsFromWelcome(bob, "bob-token", bobActor)
+        return { directory, alice, bob, carol }
+    }
+
+    /** All three read each other, at one epoch. */
+    async function expectInStep(alice: AdapterCtx, bob: AdapterCtx, carol: AdapterCtx) {
+        await catchUp(bob, "bob-token")
+        await reads(alice, bob, "bob-token", "from Alice")
+        await reads(carol, alice, "alice-token", "from Carol")
+        await reads(bob, carol, "carol-token", "from Bob")
+    }
+
+    it("merges the commit the log has, and sends its Welcome: nobody is added twice", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+
+        directory.loseNextAnswer = true
+        await addCarol(alice)
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(alice, bob, carol)
+        expect((await alice.mls.groupLeaves(conversationId)).length).toBe(3)
+        expect(directory.epochConflicts).toBe(0)
+    })
+
+    it("picks it up after a reload when the log couldn't be read either", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        directory.loseNextAnswer = true
+        directory.failNextLogRead = true
+        await expect(addCarol(alice)).rejects.toThrow("Failed to fetch")
+
+        const reloaded = await reload(directory, alice)
+        await catchUp(reloaded, "alice-token")
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(reloaded, bob, carol)
+        expect((await reloaded.mls.groupLeaves(conversationId)).length).toBe(3)
+    })
+
+    it("picks it up when the app was closed before the answer came", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        await new Promise<void>((stored) => {
+            directory.afterCommitStored = () => {
+                stored()
+                return new Promise(() => undefined)
+            }
+            void addCarol(alice)
+        })
+        directory.afterCommitStored = null
+
+        const reloaded = await reload(directory, alice)
+        // Read before anything else: Bob is an epoch ahead by then.
+        await catchUp(bob, "bob-token")
+        await reads(bob, reloaded, "alice-token", "while it was closed")
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(reloaded, bob, carol)
+    })
+
+    it("drops one that never got there, and commits again after a reload", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        directory.failNextCommit = true
+        await expect(addCarol(alice)).rejects.toThrow("connection reset")
+        await reads(alice, bob, "bob-token", "meanwhile")
+
+        const reloaded = await reload(directory, alice)
+        await addCarol(reloaded)
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(reloaded, bob, carol)
+        expect((await reloaded.mls.groupLeaves(conversationId)).length).toBe(3)
+    })
+
+    describe("nothing kept of it", () => {
+        /** As a version keeping nothing of its commits left the device: one taken, and dropped here. */
+        async function stuck() {
+            const world = await aliceWithBob()
+            const { directory, alice, bob } = world
+            const update = await alice.mls.update(conversationId)
+            const epoch = Number(await alice.mls.getEpoch(conversationId)) + 1
+            await directory.postCommit(issuer, "alice-token", conversationId, epoch, update.commit, update.group_info)
+            await alice.mls.clearPendingCommit(conversationId)
+            await catchUp(bob, "bob-token")
+            return world
+        }
+
+        it.each([
+            ["in the page load that made it", async (_: InMemoryKeyDirectory, ctx: AdapterCtx) => ctx],
+            ["after a reload", reload],
+        ])("leaves the group and joins again by itself, %s", async (_, opened) => {
+            const { directory, alice: before, bob, carol } = await stuck()
+            await before.e2ee.encryptOutbound(conversationId, text("saves its state"))
+            const alice = await opened(directory, before)
+            const held = vi.fn()
+            alice.e2ee.onGroupHeld(held)
+            const lines = vi.fn()
+            bob.e2ee.onNewDevice(lines)
+
+            await catchUp(alice, "alice-token")
+
+            expect(held).toHaveBeenCalledExactlyOnceWith(conversationId)
+            await addCarol(alice)
+            await joinsFromWelcome(carol, "carol-token", carolActor)
+            await expectInStep(alice, bob, carol)
+            expect(lines).not.toHaveBeenCalled()
+        })
+
+        it("goes on with the commit it was making", async () => {
+            const { alice, bob, carol } = await stuck()
+
+            await addCarol(alice).catch(() => addCarol(alice))
+            await joinsFromWelcome(carol, "carol-token", carolActor)
+
+            await expectInStep(alice, bob, carol)
+        })
+
+        it("joins at the next look when the join fails, without waiting for a Welcome", async () => {
+            const { directory, alice, bob } = await stuck()
+            vi.spyOn(directory, "postCommit").mockRejectedValueOnce(new IdpError(429, "rate_limited", "Later"))
+            await catchUp(alice, "alice-token")
+            expect(await alice.e2ee.heldGroups()).toEqual([])
+
+            const options = { welcomeOverdue: false, siblingMayAdd: true }
+            expect(await alice.e2ee.joinConversation(issuer, "alice-token", conversationId, options)).toEqual({ kind: "joined" })
+
+            await catchUp(bob, "bob-token")
+            await reads(alice, bob, "bob-token", "back")
+        })
+
+        it("keeps the group while the instance has none to join", async () => {
+            const { directory, alice, bob } = await stuck()
+            vi.spyOn(directory, "getGroupInfo").mockResolvedValue(null)
+
+            await catchUp(alice, "alice-token")
+
+            expect(await alice.e2ee.heldGroups()).toEqual([conversationId])
+            await reads(alice, bob, "bob-token", "still sent, an epoch behind")
+        })
+    })
+
+    it("stays in a group over a commit it can't read that isn't its own", async () => {
+        const { directory, alice } = await aliceWithBob()
+        const epoch = Number(await alice.mls.getEpoch(conversationId)) + 1
+        await directory.postCommit(issuer, "bob-token", conversationId, epoch, new Uint8Array([1, 2, 3]), new Uint8Array([4]))
+        const joined = vi.spyOn(alice.mls, "joinByExternalCommit")
+
+        await catchUp(alice, "alice-token")
+
+        expect(joined).not.toHaveBeenCalled()
+        expect(await alice.e2ee.heldGroups()).toEqual([conversationId])
+    })
+
+    it("leaves a commit another tab made to that tab, and doesn't use up a KeyPackage a try", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        const otherTab = await reload(directory, alice)
+        await catchUp(otherTab, "alice-token")
+
+        await addCarol(alice)
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+        await catchUp(otherTab, "alice-token")
+        // Its state saved over the other's: what it knows of that commit is saved with it.
+        await otherTab.e2ee.encryptOutbound(conversationId, text("from the tab behind"))
+        await catchUp(otherTab, "alice-token")
+
+        await expectInStep(alice, bob, carol)
+        expect((await alice.mls.groupLeaves(conversationId)).length).toBe(3)
+        const claims = vi.spyOn(directory, "claimEachDevice")
+        await expect(addCarol(otherTab)).rejects.toMatchObject({ status: 409 })
+        expect(claims).toHaveBeenCalledOnce()
+        expect(directory.epochConflicts).toBe(1)
+    })
+})

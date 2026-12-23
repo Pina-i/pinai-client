@@ -915,11 +915,12 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 ### models/new-device.ts
 - What the members make of a device that committed itself in (`identity-provider/specs/e2ee.md
   § 3.4`, § 6.14). `refusesExternalCommit` — its removals reach only its joiner's account.
-  `newcomerProven(newcomer, tree, approves)` — proven by what the conversation holds: a words
+  `newcomerProven(newcomer, tree, approves, replaced)` — proven by what the conversation holds: a words
   approval under the key another leaf of its account carries in its own verifying words
   approval, at the newest generation those leaves carry; or a code approval by another device
   of its account with a leaf there, under that leaf's `drk_pub` (never one the newcomer
-  carries). The signatures go through `ApprovalCheck` (`@pinai/crypto`'s `credentialApproved`):
+  carries); or a leaf of the same device over the same root key, there still or put out by its
+  own commit (`replaced`): it is back, not new. The signatures go through `ApprovalCheck` (`@pinai/crypto`'s `credentialApproved`):
   credentials decode leniently, so the rule checks every one itself.
 - `NewDeviceSeen` (`IE2eePort.onNewDevice`) → `NewDeviceLine`: this device's own timeline entry,
   one per commit (`newDeviceLine`'s id: the epoch and the device), dated by the commit,

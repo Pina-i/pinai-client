@@ -1,7 +1,7 @@
 /** The rows the scenarios write: made of numbers, never of randomness (the phone's engine has none to offer). */
 
 import type { DeviceTrust } from "@pinai/domain/models/device-trust"
-import type { ConversationId, IdentityKeypair } from "@pinai/domain/models/e2ee"
+import type { ActorUri, ConversationId, DeviceId, IdentityKeypair } from "@pinai/domain/models/e2ee"
 import type { ArchiveWaiting, DeviceAttestation, KeptPassphrase, MlsSnapshot, PendingPassphrase } from "../../sealed-storage"
 
 export function bytes(seed: number, length = 32): Uint8Array {
@@ -27,6 +27,19 @@ export const KEYPAIR: IdentityKeypair = {
 export const SNAPSHOT: MlsSnapshot = {
     provider_state: bytes(9, 128),
     known_group_ids: ["11112222-3333-4444-5555-666677778888" as ConversationId],
+    own_commits: [
+        { conversation_id: "11112222-3333-4444-5555-666677778888" as ConversationId, epoch: 7, digest: bytes(10), welcome: null },
+        {
+            conversation_id: "99992222-3333-4444-5555-666677778888" as ConversationId,
+            epoch: 1,
+            digest: bytes(11),
+            welcome: {
+                recipient_actor_uri: "https://idp.test/users/bob" as ActorUri,
+                recipient_device_id: "22223333-4444-5555-6666-777788889999" as DeviceId,
+                welcome_blob: bytes(12, 64),
+            },
+        },
+    ],
 }
 
 export const WAITING: readonly ArchiveWaiting[] = [1, 2, 3].map((n) => ({
