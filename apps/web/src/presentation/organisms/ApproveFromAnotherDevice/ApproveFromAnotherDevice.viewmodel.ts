@@ -29,6 +29,8 @@ import { useAppStore } from "@/store/store"
 
 export interface ApproveFromAnotherDeviceViewModel {
     state: AskingState
+    /** The code is on its way: its place holds its shape. */
+    loading: boolean
     /** The code as shown, 3 + 3; `null` while there is none. */
     halves: [string, string] | null
     /** The ring: the share of the code's life left, 0 to 1; `null` once someone answered it. */
@@ -39,8 +41,8 @@ export interface ApproveFromAnotherDeviceViewModel {
     thisDevice: string
     /** Its kind as the instance lists it, a laptop until then. */
     thisDeviceKind: DeviceKind
-    /** The account's other unrevoked devices, by name. */
-    approvers: Array<{ deviceId: string; label: string; kind: DeviceKind }>
+    /** The account's other unrevoked devices, by name; `null` until the list is read. */
+    approvers: Array<{ deviceId: string; label: string; kind: DeviceKind }> | null
     /** One line on what is happening, what happened to the last code, or how the history is coming back. */
     status: string | null
     /** "New code" after one went, "Go on without it" past a share it couldn't use; `null` when the page asks by itself. */
@@ -71,8 +73,9 @@ function wentWith(failure: HandshakeFailure): string {
 /** What the line under the code says. */
 export function askingStatus(state: AskingState): string | null {
     switch (state.kind) {
+        // The code's place shows it is coming.
         case "starting":
-            return "Asking your instance for a code…"
+            return null
         case "showing":
             if (state.phase === "confirming") return "Your other device is checking the code…"
             if (state.phase === "approving") return "Approving this device…"
@@ -85,9 +88,6 @@ export function askingStatus(state: AskingState): string | null {
             })}.`
         case "stopped":
             return wentWith(state.failure)
-        // Only while another tab is open: nothing shows it.
-        case "paused":
-            return null
         case "approved":
             return "This device is approved."
         case "holds":
@@ -118,9 +118,9 @@ export function arrivalStatus({ entering, share, restore }: Arrival): string {
 
 /**
  * The asking section — a restore page's code tab, the banner's "It was me": being open is the user
- * asking. A request opens once the device is set up (`ready`) and the section is shown (`active`); it
- * ends when the section goes or is hidden, and opens again at once when it shows. A code that went
- * any way but unanswered waits for "New code".
+ * asking. A request opens once the device is set up (`ready`) and the section is shown (`active`); a
+ * look at another tab leaves it open, its code the same on the way back, and it ends when the section
+ * goes. A code that went any way but unanswered waits for "New code".
  * Approved, the device publishes its KeyPackages once it is in (`registerIdentityUseCase`) while
  * its holder reads its key share (`share`); the words kept, the restore runs and the holder goes on
  * (`onIn`) once it settles, `RESTORE_WAIT_MS` at most. Let in with no share after
@@ -179,8 +179,8 @@ export function useApproveFromAnotherDeviceViewModel(input: {
             tick()
         }
         // Set up while another tab is open: nothing is asked until this one opens.
-        if (activeRef.current) tick()
-        else void made.pause().catch(warn("ending the approval request"))
+        if (!activeRef.current) void made.setOnScreen(false)
+        tick()
         return () => {
             live = false
             resume.current = null
@@ -269,12 +269,10 @@ export function useApproveFromAnotherDeviceViewModel(input: {
         return () => clearTimeout(timer)
     }, [inWithoutWords])
 
-    // Another tab is the user taking another way: the request ends. Opening this one again is asking again.
     useEffect(() => {
         if (active === activeRef.current) return
         activeRef.current = active
-        if (active) resume.current?.()
-        else void asking.current?.pause().catch(warn("ending the approval request"))
+        void asking.current?.setOnScreen(active).catch(warn("asking for a code"))
     }, [active])
 
     useEffect(() => {
@@ -297,24 +295,24 @@ export function useApproveFromAnotherDeviceViewModel(input: {
         return () => clearInterval(timer)
     }, [counting])
 
-    const { data: devices } = useQuery({
+    const { data: devices, isPending: listing } = useQuery({
         queryKey: devicesQueryKey(idpUrl ?? ""),
         queryFn: async () => (await getDeviceDirectoryPort().listDevices(idpUrl!, useAppStore.getState().accessToken!)).devices,
         enabled: !!idpUrl && signedIn && ready,
     })
 
     const own = devices?.find((d) => d.device_id === thisDeviceId)
-    const approvers = approvingDevices(devices ?? [], thisDeviceId)
     const shown = state.kind === "showing" ? state : null
 
     return {
         state,
+        loading: state.kind === "starting",
         halves: shown ? codeHalves(shown.code) : null,
         ringFraction: shown && !shown.answered ? requestLifeLeft(shown.deadline, now) : null,
         nextCode: shown && !shown.answered ? nextCodeWording(shown.deadline, now) : null,
         thisDevice: own?.display_name || input.fallbackLabel,
         thisDeviceKind: own?.kind ?? "laptop",
-        approvers,
+        approvers: listing || thisDeviceId === null ? null : approvingDevices(devices ?? [], thisDeviceId),
         status: approved ? arrivalStatus({ entering, share, restore }) : askingStatus(state),
         action:
             state.kind === "stopped"

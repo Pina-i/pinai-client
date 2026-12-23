@@ -182,7 +182,7 @@ function WayBack({ vm }: { vm: HistoryResetBannerViewModel }) {
                     className="mt-[22px] gap-[18px]"
                 >
                     <div className="w-full border-t border-line">
-                        {/* Mounted on every tab: an exchange another device answered outlives a look at the words. */}
+                        {/* Mounted on every tab: the code, and an exchange another device answered, outlive a look at the words. */}
                         <SegmentedTabPanel id="device" keepMounted>
                             <ApproveFromAnotherDevice
                                 ready

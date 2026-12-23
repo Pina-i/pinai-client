@@ -435,18 +435,18 @@ export type AskingState =
     | { kind: "waiting"; until: number; why: "limit" | "unreachable"; failure: HandshakeFailure | null }
     /** The last code went some other way than unanswered: a new one takes the user's say. */
     | { kind: "stopped"; failure: HandshakeFailure }
-    /** Set aside by the page; the user brings it back. */
-    | { kind: "paused" }
     | { kind: "approved"; partner: HandshakePartner }
     /** This device holds the current passphrase: it answers, it doesn't ask. */
     | { kind: "holds" }
 
 /**
- * The asking device's side while its "Another device" section is on screen. A code nobody
+ * The asking device's side while a page offers its "Another device" section. A code nobody
  * answered is renewed when its 10 minutes run out on this device's clock; anything else — a wrong
  * code, a close, an answer then silence — waits for the user (`again`), so each guess the instance
- * makes costs the user an action. Ticks never overlap: the page schedules the next after
- * `nextDelay()`.
+ * makes costs the user an action. The page showing another way (`setOnScreen`) changes nothing of
+ * the code open: a new one each time the user came back would give the instance more guesses, use up
+ * the hour's and prompt their other devices again. Ticks never overlap: the page schedules the next
+ * after `nextDelay()`.
  */
 export class ApprovalAsking {
     state: AskingState = { kind: "starting" }
@@ -464,8 +464,7 @@ export class ApprovalAsking {
     private lastError: unknown = null
     private ticking: Promise<void> | null = null
     private stopped = false
-    // Bumped by each `again` and `pause`: a pause waiting on a tick yields to an `again` made meanwhile.
-    private asks = 0
+    private onScreen = true
     private readonly listeners = new Set<() => void>()
 
     /** `opened` — when this page load opened its requests: the budget outlives a remount. */
@@ -495,27 +494,23 @@ export class ApprovalAsking {
         return POLL_BACKOFF_MS[0]
     }
 
-    /** The user asks for a code: after one went, or once the page set the section aside. */
+    /** The user asks for a code after one went. */
     again(): Promise<void> {
-        this.asks += 1
-        if (this.state.kind === "stopped" || this.state.kind === "paused") this.set({ kind: "starting" })
+        if (this.state.kind === "stopped") this.set({ kind: "starting" })
         return this.tick()
     }
 
     /**
-     * The page sets the section aside: a request nobody answered ends. One another device answered
-     * goes on — its exchange, or the approval it is making, isn't the user's to drop by looking away.
+     * Whether the page shows the section, or another way in its place. Out of sight, the code open
+     * stays, and so does an exchange under way; none is asked for, a code run out there included,
+     * until the section shows again.
      */
-    async pause(): Promise<void> {
-        if (this.state.kind === "approved" || this.state.kind === "holds") return
-        const asked = ++this.asks
+    async setOnScreen(onScreen: boolean): Promise<void> {
+        this.onScreen = onScreen
+        if (!onScreen) return
+        // One begun out of sight asked for nothing.
         await this.ticking?.catch(() => undefined)
-        if (asked !== this.asks || this.run?.answered) return
-        const run = this.run
-        this.run = null
-        this.code = null
-        this.set({ kind: "paused" })
-        await run?.abandon()
+        await this.tick()
     }
 
     /** The section goes: the request open ends, `keepalive` when the page itself goes. */
@@ -555,6 +550,10 @@ export class ApprovalAsking {
                 return this.set({ kind: "stopped", failure: reason })
             }
         } else if (this.state.kind === "waiting" && this.now() < this.nextAt) {
+            return
+        }
+        if (!this.onScreen) {
+            if (this.state.kind !== "starting") this.set({ kind: "starting" })
             return
         }
         await this.open()
@@ -612,7 +611,7 @@ export class ApprovalAsking {
             await run.abandon()
             return this.wait("unreachable", this.now() + UNREACHABLE_RETRY_MS)
         }
-        if (this.stopped || this.state.kind === "paused") return run.abandon()
+        if (this.stopped) return run.abandon()
         this.run = run
         this.code = code
         run.onChange(() => {

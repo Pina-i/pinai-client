@@ -966,21 +966,76 @@ describe("the asking device's request", () => {
         expect([...net.requests.keys()].filter((id) => net.isOpen(id))).toEqual([])
     })
 
-    it("ends its request when the page sets it aside, and asks again only when the user does", async () => {
-        const { phone, net } = await account()
+    it("keeps its code while the page shows another way: the same one, still open, when it shows again", async () => {
+        const { laptop, phone, net } = await account()
         const asking = asker(net, phone)
         await asking.tick()
-        const first = net.last()
+        const { code, deadline } = shown(asking)
 
-        await asking.pause()
+        for (let i = 0; i < ASKER_REQUESTS_PER_HOUR + 2; i++) {
+            await asking.setOnScreen(false)
+            net.now.at += 10_000
+            await asking.tick()
+            await asking.setOnScreen(true)
+        }
+
+        expect(shown(asking)).toMatchObject({ code, deadline })
+        expect(net.requests.size).toBe(1)
+        const run = await answering(net, laptop)
+        await run.answer(code)
+        await exchange(asking, run)
+        expect(asking.state.kind).toBe("approved")
+    })
+
+    it("asks for nothing out of sight: a code run out there is renewed only when the page shows it again", async () => {
+        const { phone, net } = await account()
+        const asking = asker(net, phone)
+        await asking.setOnScreen(false)
         await asking.tick()
-        expect(asking.state).toEqual({ kind: "paused" })
-        expect(net.isOpen(first)).toBe(false)
+        expect(asking.state).toEqual({ kind: "starting" })
+        expect(net.requests.size).toBe(0)
+
+        await asking.setOnScreen(true)
+        const { code } = shown(asking)
+        await asking.setOnScreen(false)
+        net.now.at += APPROVAL_REQUEST_LIFETIME_MS
+        await asking.tick()
+        await asking.tick()
+        expect(asking.state).toEqual({ kind: "starting" })
+        expect(net.requests.size).toBe(1)
+
+        await asking.setOnScreen(true)
+        expect(net.requests.size).toBe(2)
+        expect(shown(asking).code).not.toBe(code)
+    })
+
+    it("keeps the code it was opening when the page turned to another way", async () => {
+        const { phone, net } = await account()
+        const asking = asker(net, phone)
+        const ticking = asking.tick()
+        await asking.setOnScreen(false)
+        await ticking
+        expect(net.isOpen(net.last())).toBe(true)
+
+        await asking.setOnScreen(true)
+        expect(asking.state.kind).toBe("showing")
+        expect(net.requests.size).toBe(1)
+    })
+
+    it("a code that went wrong still waits for the user's say, however often the page turns away and back", async () => {
+        const { laptop, phone, net } = await account()
+        const asking = asker(net, phone)
+        await asking.tick()
+        await net.relay.close(IDP, laptop.token, net.last())
+        await asking.tick()
+
+        await asking.setOnScreen(false)
+        await asking.setOnScreen(true)
+        expect(asking.state).toEqual({ kind: "stopped", failure: "ended" })
         expect(net.requests.size).toBe(1)
 
         await asking.again()
-        expect(net.isOpen(net.last())).toBe(true)
-        expect(net.last()).not.toBe(first)
+        expect(asking.state.kind).toBe("showing")
     })
 })
 

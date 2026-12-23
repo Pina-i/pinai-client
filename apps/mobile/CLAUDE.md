@@ -154,8 +154,9 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   (`molecules/segmented-tabs`, a swipe or a tab; `?tab=` opens one, and a request of this device's waiting or ended opens
   Start over, `openingTab`). The ways are organisms, the banner's sheet uses them too:
   - **Device** (`organisms/device-way/`, `hooks/use-approval-asking.ts`: the domain's `ApprovalAsking`, ticked only in front,
-    paused off the tab; approved, `ApprovedEntry` until in; `molecules/code-cells`; the devices it can be typed on,
-    `approvingDevices`).
+    its code kept while another way is shown (`setOnScreen`); approved, `ApprovedEntry` until in; `molecules/code-cells`;
+    the devices it can be typed on, `approvingDevices`). On their way, the code, its countdown and the devices hold their
+    place as an `atoms/skeleton`, no line of text.
   - **24 words** (`organisms/words-way/`, `hooks/use-typed-words.ts`: one field, Paste, `wordsOf`, a misspelt word said,
     screenshots blocked on that way).
   - **Start over** (`organisms/start-over-way/`, the domain's `StartOverFlow`; this device's request read by

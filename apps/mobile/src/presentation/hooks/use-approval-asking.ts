@@ -44,8 +44,8 @@ function tickInFront(work: Ticking, failed: (error: unknown) => void, done: () =
 }
 
 /**
- * The domain's `ApprovalAsking` while the code is on screen: a request opens once the device is set up (`ready`) and the
- * way is shown (`active`); off it, a request nobody answered ends, and back on it a new one opens. Approved, the domain's
+ * The domain's `ApprovalAsking` while the page is there: a request opens once the device is set up (`ready`) and the way
+ * is shown (`active`); a look at another way leaves it open, its code the same on the way back. Approved, the domain's
  * `ApprovedEntry` asks whether the device is in until it is, publishing its KeyPackages then.
  */
 export function useApprovalAsking(ready: boolean, active: boolean) {
@@ -75,7 +75,9 @@ export function useApprovalAsking(ready: boolean, active: boolean) {
             void made.again().catch(warn("asking for a new code"))
             start()
         }
-        if (activeRef.current) start()
+        // Set up while another way is shown: nothing is asked until this one is.
+        if (!activeRef.current) void made.setOnScreen(false)
+        start()
         return () => {
             stopTicking?.()
             unsubscribe()
@@ -85,12 +87,10 @@ export function useApprovalAsking(ready: boolean, active: boolean) {
         }
     }, [ready, idpUrl, actorUri])
 
-    // Another way chosen is the user leaving this one: the request ends. Coming back is asking again.
     useEffect(() => {
         if (active === activeRef.current) return
         activeRef.current = active
-        if (active) resume.current?.()
-        else void asking.current?.pause().catch(warn("ending the approval request"))
+        void asking.current?.setOnScreen(active).catch(warn("asking for a code"))
     }, [active])
 
     const approved = state.kind === "approved"
