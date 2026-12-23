@@ -237,7 +237,7 @@ build first, then publishes `X.Y.Z` / `X.Y` / `latest` from a tag `vX.Y.Z` — `
 builds the image, keeping the cache a tag's build reads; a pull request also packages the
 desktop app on Linux x64, the release pull request and a tag on each system, and the GitHub
 release, published last, carries the installers, the Mac's added later when GitHub had no runner
-for them (`mac-runner.yml`). The web and desktop apps ship as one version,
+for them (`mac-runner.yml`), and `Pinai-web.zip`. The web and desktop apps ship as one version,
 the one `apps/web/package.json` and `apps/desktop/package.json` both carry; release-please
 (`.github/workflows/release-please.yml`) sets it and tags it from Conventional Commits, via a
 release PR — the root `README.md` § Releasing.
@@ -258,6 +258,10 @@ release PR — the root `README.md` § Releasing.
   `docker/Caddyfile`'s, and the desktop scheme's.
 - **The fonts are bundled** (Fontsource, at the weights Google Fonts served), each one's OFL text
   in `/licenses/`.
+- **`Pinai-web.zip` is the image's files**, for a server without Docker: the Dockerfile's
+  `archive` stage, from the same Vite build. Nothing renders its `/oauth-client.json`, so it
+  holds `oauth-client.example.json` for the hoster to copy, and an upgrade never overwrites
+  theirs. A header changed in `docker/Caddyfile` changes in the README's § Without Docker too.
 - **Built once for every platform.** The WASM and Vite stages run on the build machine
   (`--platform=$BUILDPLATFORM`); the per-platform stage only copies files, so arm64 needs no
   emulation.

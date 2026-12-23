@@ -38,6 +38,17 @@ RUN pnpm install --offline --frozen-lockfile --filter "@pinai/web..."
 RUN PUBLIC_ORIGIN=https://public-origin.invalid pnpm --filter @pinai/web build \
     && sed -i 's|https://public-origin.invalid|{{env "PUBLIC_ORIGIN"}}|g' apps/web/dist/oauth-client.json
 
+# ── The files alone, for a server without Docker (`--target archive`) ─────────
+# The release's Pinai-web.zip. The document is an example to copy: unzipping a new
+# version leaves the hoster's own in place.
+FROM --platform=$BUILDPLATFORM web AS archive-files
+RUN cd apps/web/dist \
+    && sed 's|{{env "PUBLIC_ORIGIN"}}|https://app.example.org|g' oauth-client.json > oauth-client.example.json \
+    && rm oauth-client.json
+
+FROM scratch AS archive
+COPY --from=archive-files /build/apps/web/dist/ /
+
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM caddy:2.11-alpine
 COPY --from=web /build/apps/web/dist/ /srv/
