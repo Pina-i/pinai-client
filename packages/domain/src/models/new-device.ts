@@ -37,19 +37,28 @@ export interface TreeLeaf {
  * - by a code: an approval by another device of the account with a leaf there, verifying under
  *   that leaf's root key — never a key the newcomer's own credential carries.
  *
+ * And a device back in the conversation is no new one: a leaf there already, or one its commit put
+ * out (`replaced`), names it over the same root key, which its own leaf is checked to be bound by.
+ *
  * Every signature is checked here: credentials are decoded leniently.
  */
 export function newcomerProven(
     newcomer: TreeLeaf & { credential: LeafCredential },
     tree: readonly TreeLeaf[],
     approves: ApprovalCheck,
+    replaced: readonly (LeafCredential | null)[] = [],
 ): boolean {
     const subject = newcomer.credential
     const others = tree.flatMap((leaf) =>
         leaf.leafIndex !== newcomer.leafIndex && leaf.credential?.actor_uri === subject.actor_uri ? [leaf.credential] : [],
     )
+    if ([...others, ...replaced].some((leaf) => leaf !== null && sameDeviceLeaf(leaf, subject))) return true
     const own = subject.approvals ?? []
     return provenByWords(subject, own, others, approves) || provenByCode(subject, own, others, approves)
+}
+
+function sameDeviceLeaf(a: LeafCredential, b: LeafCredential): boolean {
+    return a.actor_uri === b.actor_uri && a.device_id === b.device_id && a.drk_pub === b.drk_pub
 }
 
 type WordsApproval = Extract<LeafApproval, { by: "passphrase" }>

@@ -233,7 +233,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   Not on the phone yet: rename, "Sign out other devices", "Clear history backup", "Replace my words".
 - **Push notices** (`_libs/push-notices.ts`, in the app runtime): while in, this device's registration on its instance
   (`IPushRegistrationPort`, `PUT|DELETE /api/keys/devices/{id}/push`) as the permission stands — set at start, again
-  back in front and on a new token, removed when Android's settings withdrew the permission and, best effort, at
+  back in front and on a new token (`push-token.ts`: Expo's listener is told of each read of the token, a registration's
+  too, so only another token counts), removed when Android's settings withdrew the permission and, best effort, at
   sign-out —, the relay Expo's push service (`https://exp.host/--/api/v2/push/send`). The `sign-ins` channel is made
   first: Android neither asks nor mints a token before a channel exists. In front no notice shows (the Door or the
   prompt does); opening the app clears those shown (not a message's); a tap only opens the app, whose runtime reads again. A build
@@ -272,8 +273,8 @@ steps: `docs/plans/2026-11-20-mobile-app-design.md` (gitignored, like all of `do
   time, text, a reply's quote, "(edited)", reactions as chips, images, another file by its name;
   `sending` faded, `failed` / undelivered with "Not delivered", `UNDELIVERED_DM_HINT` for a DM and Retry (`canResend`),
   "Sent again" once resent. As it opens and when the socket comes back (the app back in front): the domain's
-  `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared) and
-  `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
+  `loadConversationUseCase` (one at a time; its history `GET` marks it read; the local count cleared), then
+  `fillFromArchiveUseCase` for what it couldn't read, and `settleStale`. The composer (text and Send, `MessageSends`) is lifted by the keyboard's height as Reanimated
   measures it (`useAnimatedKeyboard`: edge to edge, Android resizes nothing, and Unistyles' `rt.insets.ime` didn't move); a group the user was removed from has the line instead.
   A long press on a message — a screen reader's "Message actions" too — opens `message-actions-sheet.tsx` in
   `molecules/sheet` wherever `messageActions` (`message-actions.ts`) offers something: the emojis, Reply and Edit where

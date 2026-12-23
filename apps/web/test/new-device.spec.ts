@@ -64,9 +64,23 @@ function newcomer(approvals: LeafApproval[], device = "laptop") {
     return { leafIndex: 2, credential: credential(ALICE, device, approvals) }
 }
 
-function proven(tree: TreeLeaf[], joiner: { leafIndex: number; credential: LeafCredential }) {
-    return newcomerProven(joiner, [...tree, joiner], approves)
+function proven(tree: TreeLeaf[], joiner: { leafIndex: number; credential: LeafCredential }, replaced: (LeafCredential | null)[] = []) {
+    return newcomerProven(joiner, [...tree, joiner], approves, replaced)
 }
+
+describe("newcomerProven — a device back in", () => {
+    it("proves one whose leaf from before is still there, or went with its join", () => {
+        expect(proven(dmWithAlicesPhone([]), newcomer([], "phone"))).toBe(true)
+        expect(proven([leaf(1, credential(BOB, "bob-laptop"))], newcomer([], "phone"), [credential(ALICE, "phone")])).toBe(true)
+    })
+
+    it("proves nothing under the same id with another root key, nor with another device's leaf put out", () => {
+        const wiped = { leafIndex: 2, credential: { ...credential(ALICE, "phone"), drk_pub: "a-new-root" } }
+        expect(proven(dmWithAlicesPhone([]), wiped)).toBe(false)
+        expect(proven([], wiped, [credential(ALICE, "phone"), null])).toBe(false)
+        expect(proven([], newcomer([]), [credential(ALICE, "phone")])).toBe(false)
+    })
+})
 
 describe("newcomerProven — by the words", () => {
     it("proves a device carrying the words another of its account's leaves carries", () => {

@@ -7,7 +7,7 @@
 
 import { check, type ContractScenario, fromUtf8, hex, refused, same, utf8 } from "@pinai/domain/lib/contract"
 import type { ConversationId } from "@pinai/domain/models/e2ee"
-import type { ProcessOutcome } from "@pinai/domain/ports/mls-engine.port"
+import { OwnMessage, type ProcessOutcome } from "@pinai/domain/ports/mls-engine.port"
 import { readsTheWasmFixture } from "./fixture-scenario"
 import { ALICE, BOB, CAROL, MALLORY, device, testCredential, type ContractEngine, type MakeEngine } from "./devices"
 
@@ -168,6 +168,30 @@ export const SCENARIOS: readonly Scenario[] = [
             await alice.engine.mergePendingCommit(GROUP)
             await bob.engine.processMessage(GROUP, update.commit)
             await reads(alice.engine, bob.engine, "still in step")
+        },
+    },
+    {
+        name: "knows a commit of its own handed back, and merges it once restored from its storage",
+        async run(make) {
+            const { alice, bob } = await aliceWithBob(make)
+            const update = await alice.engine.update(GROUP)
+            const saved = await alice.engine.serializeStorage()
+            const handedBack = async () => {
+                try {
+                    await alice.engine.processMessage(GROUP, update.commit)
+                    return null
+                } catch (e) {
+                    return e
+                }
+            }
+            check((await handedBack()) instanceof OwnMessage, "its own commit, pending")
+            await alice.engine.clearPendingCommit(GROUP)
+            check((await handedBack()) instanceof OwnMessage, "its own commit, dropped")
+            await alice.engine.restoreStorage(saved, [GROUP])
+            await alice.engine.mergePendingCommit(GROUP)
+            await bob.engine.processMessage(GROUP, update.commit)
+            await reads(alice.engine, bob.engine, "both at the commit's epoch")
+            await reads(bob.engine, alice.engine, "and back")
         },
     },
     {

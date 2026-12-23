@@ -13,6 +13,7 @@ import { generateMnemonic } from "@scure/bip39"
 import { wordlist } from "@scure/bip39/wordlists/english.js"
 
 import { bytesToBase64 } from "@pinai/domain/lib/bytes"
+import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
 import type { Admission, CheckedPartner, ResetSetter } from "@pinai/domain/models/admission"
 import { peerAgainstList, type HandshakeRole } from "@pinai/domain/models/approval-handshake"
 import {
@@ -138,8 +139,15 @@ import type { IdentityAdapter } from "./identity.adapter"
 import { openKeyShare, sealKeyShare } from "./key-share"
 import { openPushedMessage } from "./push-message"
 import type { CommitView, IKeyDirectoryPort } from "@pinai/domain/ports/key-directory.port"
-import type { CommitOutput, ExternalJoinOutput, IMlsEngine, ProcessOutcome } from "@pinai/domain/ports/mls-engine.port"
-import type { ArchiveWaiting, DeviceAttestation, E2eeStorage, KeptPassphrase, RestoreDue } from "./sealed-storage"
+import {
+    OwnMessage,
+    type AddMemberOutput,
+    type CommitOutput,
+    type ExternalJoinOutput,
+    type IMlsEngine,
+    type ProcessOutcome,
+} from "@pinai/domain/ports/mls-engine.port"
+import type { ArchiveWaiting, DeviceAttestation, E2eeStorage, KeptPassphrase, OwnCommit, RestoreDue } from "./sealed-storage"
 
 /** Renew the Device Root Key attestation silently when within this window of expiry. */
 const ATTESTATION_RENEWAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
@@ -200,6 +208,9 @@ function applicationMessageReviver(_key: string, value: unknown): unknown {
 
 /** How many epoch races a prune loses before it gives up for now. */
 const MAX_EPOCH_CONFLICTS = 5
+
+/** 2,000 entries: a message nobody archived would otherwise read the whole archive again at each start. */
+const MAX_PAGES_LOOKED = 20
 
 // A batch the IdP refuses would be refused again, and hold up every entry queued behind it.
 function refusedForGood(error: unknown): boolean {
@@ -512,7 +523,7 @@ export class E2eeAdapter implements IE2eePort {
         createdAt: string,
     ): Promise<void> {
         await this.checkLeavesMet(conversationId, outcome.leavesMet)
-        if (outcome.joiner) await this.meetNewcomer(conversationId, outcome.joiner, createdAt)
+        if (outcome.joiner) await this.meetNewcomer(conversationId, outcome.joiner, outcome.removed, createdAt)
     }
 
     private readonly newDeviceListeners = new Set<(seen: NewDeviceSeen) => void>()
@@ -532,13 +543,18 @@ export class E2eeAdapter implements IE2eePort {
      * neither the words nor a code the conversation can check prove it — nor when its leaf is shown
      * forged. Never thrown: the commit is applied already.
      */
-    private async meetNewcomer(conversationId: ConversationId, joiner: MlsLeaf, createdAt: string): Promise<void> {
+    private async meetNewcomer(
+        conversationId: ConversationId,
+        joiner: MlsLeaf,
+        replaced: readonly (LeafCredential | null)[],
+        createdAt: string,
+    ): Promise<void> {
         try {
             const credential = joiner.credential
             if (!credential || credential.actor_uri === (await this.storage.getBoundActorUri())) return
             const forged = leafOrigin(await this.verifyLeaf(joiner)) === "forged"
             const tree = await this.mls.groupLeaves(conversationId)
-            if (!forged && newcomerProven({ ...joiner, credential }, tree, credentialApproved)) return
+            if (!forged && newcomerProven({ ...joiner, credential }, tree, credentialApproved, replaced)) return
             const seen: NewDeviceSeen = {
                 conversationId,
                 epoch: Number(await this.mls.getEpoch(conversationId)),
@@ -1207,20 +1223,45 @@ export class E2eeAdapter implements IE2eePort {
         if (this.holding.standing.kind === "unchecked") await this.checkHistoryKey(idpUrl, accessToken)
         const held = this.holding.key
         if (!held) throw new Error("This device holds no current history passphrase")
+        return this.openArchive(idpUrl, accessToken, held.hak)
+    }
+
+    async archivedSince(
+        idpUrl: string,
+        accessToken: string,
+        conversationId: string,
+        since: number,
+    ): Promise<ArchivedEntry[] | null> {
+        if (this.holding.standing.kind === "unchecked") await this.checkHistoryKey(idpUrl, accessToken)
+        const held = this.holding.key
+        if (!held) return null
+        return (await this.openArchive(idpUrl, accessToken, held.hak, { conversationId, since })).entries
+    }
+
+    /** Newest first, page by page: all of it, or `only` one conversation's down to a date, `MAX_PAGES_LOOKED` at most. */
+    private async openArchive(
+        idpUrl: string,
+        accessToken: string,
+        hak: Uint8Array,
+        only?: { conversationId: string; since: number },
+    ): Promise<{ entries: ArchivedEntry[]; skipped: number }> {
         const archive = this.archive()
         const sealer = this.sealer()
 
         const entries: ArchivedEntry[] = []
         let skipped = 0
         let cursor: { after_id: string; after_created_at: string } | null = null
+        let pages = 0
         do {
+            pages++
             const page = await archive.downloadPage(idpUrl, accessToken, cursor, 100)
             for (const entry of page.entries) {
+                if (only && entry.conversation_id !== only.conversationId) continue
                 let plain: Uint8Array
                 try {
                     // Under the ids the row carries: an entry moved to others fails its tag.
                     const aad = archiveEntryAad(entry.conversation_id, entry.id)
-                    plain = await sealer.decrypt(held.hak, entry.ciphertext, entry.nonce, aad)
+                    plain = await sealer.decrypt(hak, entry.ciphertext, entry.nonce, aad)
                 } catch {
                     skipped += 1
                     continue
@@ -1230,7 +1271,9 @@ export class E2eeAdapter implements IE2eePort {
                     entries.push({ conversationId: entry.conversation_id, id: entry.id, envelope, archivedAt: entry.created_at })
                 }
             }
-            cursor = page.next_cursor
+            const oldest = page.entries.at(-1)
+            const past = only && ((oldest && Date.parse(oldest.created_at) < only.since) || pages === MAX_PAGES_LOOKED)
+            cursor = past ? null : page.next_cursor
         } while (cursor)
         return { entries, skipped }
     }
@@ -1518,6 +1561,7 @@ export class E2eeAdapter implements IE2eePort {
         if (!snap) return
         try {
             await this.mls.restoreStorage(snap.provider_state, snap.known_group_ids)
+            for (const own of snap.own_commits) this.ownCommits.set(own.conversation_id, own)
         } catch (e) {
             // Corrupt snapshot — boot from scratch. The welcome-poll
             // loop will eventually re-pull every group's MLS state
@@ -1585,9 +1629,11 @@ export class E2eeAdapter implements IE2eePort {
     }
 
     private async saveMlsState(): Promise<void> {
+        // Read first: a commit merged meanwhile is then saved as one still to settle, never as one forgotten.
+        const own_commits = [...this.ownCommits.values()]
         const provider_state = await this.mls.serializeStorage()
         const known_group_ids = await this.mls.knownGroupIds()
-        await this.storage.saveMlsSnapshot({ provider_state, known_group_ids })
+        await this.storage.saveMlsSnapshot({ provider_state, known_group_ids, own_commits })
     }
 
     async register(
@@ -1682,6 +1728,8 @@ export class E2eeAdapter implements IE2eePort {
         this.rootChecks.clear()
         this.refusedCommitOuts.clear()
         this.unansweredJoins.clear()
+        this.ownCommits.clear()
+        this.comingBack.clear()
         await this.mls.resetProvider()
     }
 
@@ -1811,6 +1859,8 @@ export class E2eeAdapter implements IE2eePort {
             // no-op for already-applied commits.
             if (!catchUp) throw firstError
             try {
+                // A contact's first message, ahead of the Welcome still waiting on the IdP: a phone woken by its push.
+                if (!(await this.mls.hasGroup(conversationId))) await this.readWelcomesWaiting(catchUp)
                 await this.inGroup(conversationId, () =>
                     this.catchUpCommits(catchUp.idpUrl, catchUp.accessToken, conversationId),
                 )
@@ -1843,18 +1893,16 @@ export class E2eeAdapter implements IE2eePort {
      * Pull every commit `> our local epoch` from the DS and replay it.
      * Caps at one round of pagination today — `has_more` follow-ups
      * land if/when long-offline reconnects become a real workflow.
+     * True when this device's own pending commit was there, and is merged.
      */
     private async catchUpCommits(
         idpUrl: string,
         accessToken: string,
         conversationId: ConversationId,
-    ): Promise<void> {
+    ): Promise<boolean> {
         if (!(await this.mls.hasGroup(conversationId))) {
-            // Nothing to catch up to — caller is missing the founding
-            // welcome. The decrypt will continue to fail; the WS
-            // `mls_welcome_ready` event eventually delivers the
-            // welcome and the next inbound message decrypts cleanly.
-            return
+            // Nothing to catch up to: no Welcome brought this device in yet.
+            return false
         }
         const sinceEpoch = Number(await this.mls.getEpoch(conversationId))
         const { commits } = await this.directory.getCommitsSince(
@@ -1863,8 +1911,15 @@ export class E2eeAdapter implements IE2eePort {
             conversationId,
             sinceEpoch,
         )
+        let ownTaken = false
         for (const c of commits) {
             try {
+                const own = await this.pendingOwnCommit(conversationId)
+                if (own?.epoch === c.epoch && equalBytes(own.digest, sha256(c.commit_blob))) {
+                    ownTaken = true
+                    await this.mergeOwnCommit(idpUrl, accessToken, conversationId)
+                    continue
+                }
                 const outcome = await this.mls.processMessage(conversationId, c.commit_blob)
                 if (outcome.kind === "commit") await this.commitApplied(conversationId, outcome, c.created_at)
             } catch (e) {
@@ -1873,8 +1928,141 @@ export class E2eeAdapter implements IE2eePort {
                     `catchUpCommits: failed to apply commit at epoch ${c.epoch} for ${conversationId}`,
                     e,
                 )
+                if (e instanceof OwnMessage && (await this.isStuckOn(conversationId, c))) {
+                    await this.comeBack(idpUrl, accessToken, conversationId)
+                    break
+                }
             }
         }
+        return ownTaken
+    }
+
+    // ─── This device's own commits ─────────────────────────────────────
+
+    /** The last commit of this device's to each group, saved with the state: see {@link OwnCommit}. */
+    private readonly ownCommits = new Map<ConversationId, OwnCommit>()
+    /** Commits another tab of this device made, by digest. */
+    private readonly otherTabsCommits = new Set<string>()
+    /** Groups let go over a commit this device can't apply, to join again without waiting for a Welcome. */
+    private readonly comingBack = new Set<ConversationId>()
+
+    private async pendingOwnCommit(conversationId: ConversationId): Promise<OwnCommit | null> {
+        const own = this.ownCommits.get(conversationId)
+        return own && own.epoch > Number(await this.mls.getEpoch(conversationId)) ? own : null
+    }
+
+    /**
+     * The commit just built, posted at the epoch it opens, and saved first: taken without its answer coming back, no
+     * later state of this device could apply it, and the group would stay where it is for good. A lost epoch or no
+     * answer is looked up in the log: there, it is merged as if answered. `lost`: another commit took the epoch, and
+     * the group is caught up. Thrown otherwise — with no answer and nothing to tell, the commit stays pending for
+     * {@link settleOwnCommit}.
+     */
+    private async postOwnCommit(
+        idpUrl: string,
+        accessToken: string,
+        conversationId: ConversationId,
+        built: BuiltCommit,
+    ): Promise<{ kind: "taken" } | { kind: "lost"; error: unknown }> {
+        const from = await this.mls.getEpoch(conversationId)
+        const epoch = Number(from) + 1
+        this.ownCommits.set(conversationId, {
+            conversation_id: conversationId,
+            epoch,
+            digest: sha256(built.commit),
+            welcome: built.welcome ?? null,
+        })
+        await this.persistMlsState()
+        try {
+            await this.directory.postCommit(idpUrl, accessToken, conversationId, epoch, built.commit, built.group_info)
+        } catch (error) {
+            const failure = joinFailure(error)
+            if (failure === "refused" || failure === "not-yet") {
+                await this.dropOwnCommit(conversationId)
+                throw error
+            }
+            let taken
+            try {
+                taken = await this.catchUpCommits(idpUrl, accessToken, conversationId)
+            } catch {
+                throw error
+            }
+            if (taken) return { kind: "taken" }
+            if (!(await this.mls.hasGroup(conversationId))) throw error
+            const moved = (await this.mls.getEpoch(conversationId)) !== from
+            if (!moved && failure === "unanswered") throw error
+            await this.dropOwnCommit(conversationId)
+            if (!moved) throw error
+            return { kind: "lost", error }
+        }
+        await this.mergeOwnCommit(idpUrl, accessToken, conversationId)
+        return { kind: "taken" }
+    }
+
+    /** The DS took it: merged and saved, then the Welcome of the device it adds, a local one's or another instance's. */
+    private async mergeOwnCommit(idpUrl: string, accessToken: string, conversationId: ConversationId): Promise<void> {
+        const own = this.ownCommits.get(conversationId)
+        await this.mls.mergePendingCommit(conversationId)
+        if (own) this.ownCommits.set(conversationId, { ...own, welcome: null })
+        await this.persistMlsState()
+        await this.forgetLeavesGone(conversationId)
+        if (own?.welcome) await this.directory.postWelcome(idpUrl, accessToken, { ...own.welcome, conversation_id: conversationId })
+    }
+
+    private async dropOwnCommit(conversationId: ConversationId): Promise<void> {
+        await this.mls.clearPendingCommit(conversationId)
+        if (await this.pendingOwnCommit(conversationId)) this.ownCommits.delete(conversationId)
+    }
+
+    /** Before a commit is built: one left without an answer is merged if the log has it, dropped if it never got there. */
+    private async settleOwnCommit(idpUrl: string, accessToken: string, conversationId: ConversationId): Promise<void> {
+        if (await this.pendingOwnCommit(conversationId)) await this.catchUpCommits(idpUrl, accessToken, conversationId)
+        if (!(await this.mls.hasGroup(conversationId))) throw new GroupToJoin(conversationId)
+        await this.dropOwnCommit(conversationId)
+    }
+
+    /**
+     * Whether the log's next commit is this device's own, with nothing left to merge it: the group can't move again.
+     * Not one another tab made — it is saved with that tab's state, which moved on: a join from here would put its
+     * leaf out.
+     */
+    private async isStuckOn(conversationId: ConversationId, commit: CommitView): Promise<boolean> {
+        if (commit.epoch !== Number(await this.mls.getEpoch(conversationId)) + 1) return false
+        const digest = sha256(commit.commit_blob)
+        const id = bytesToHex(digest)
+        if (this.otherTabsCommits.has(id)) return false
+        const saved = (await this.storage.loadMlsSnapshot())?.own_commits.find((own) => own.conversation_id === conversationId)
+        if (!saved || !equalBytes(saved.digest, digest)) return true
+        this.otherTabsCommits.add(id)
+        return false
+    }
+
+    /**
+     * Out of a group this device can't follow any more, and back in as a device holding none (§ 6.14). Let go only once
+     * the group is known to be there; a join failing after is {@link joinConversation}'s to try again.
+     */
+    private async comeBack(idpUrl: string, accessToken: string, conversationId: ConversationId): Promise<void> {
+        try {
+            const me = await this.storage.getBoundActorUri()
+            if (!me || !(await this.directory.getGroupInfo(idpUrl, accessToken, conversationId))) return
+            await this.ensureInitialized(me)
+            await this.dropGroup(conversationId)
+            this.comingBack.add(conversationId)
+            const options = { welcomeOverdue: true, siblingMayAdd: false }
+            const outcome = await this.doJoinConversation(idpUrl, accessToken, conversationId, me, options)
+            if (outcome.kind === "joined") this.announceGroupHeld(conversationId)
+        } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn(`comeBack: joining ${conversationId} again failed for now`, e)
+        }
+    }
+
+    /** A group and all this device keeps about it. */
+    private async dropGroup(conversationId: ConversationId): Promise<void> {
+        await this.mls.deleteGroup(conversationId)
+        this.ownCommits.delete(conversationId)
+        await this.persistMlsState()
+        await this.forgetLeavesGone(conversationId)
     }
 
     async addContactToGroup(
@@ -1933,20 +2121,31 @@ export class E2eeAdapter implements IE2eePort {
                     // Founded here, it holds only this device — most likely another one founded
                     // the group first. Kept, it would take what this device sends, and nobody
                     // would read it; dropped, the next send fails until a Welcome brings it in.
-                    if (isFirstMessage) await this.forgetFoundedGroup(conversationId)
+                    if (isFirstMessage) await this.dropGroup(conversationId)
                     throw e
                 }
                 // eslint-disable-next-line no-console
                 console.warn(`addContactToGroup: device ${keyPackage.device_id} left to its siblings`, e)
             }
         }
-        if (isFirstMessage) this.announceGroupHeld(conversationId)
+        if (!isFirstMessage) return
+        await this.inviteOwnDevices(idpUrl, accessToken, conversationId)
+        this.announceGroupHeld(conversationId)
     }
 
-    private async forgetFoundedGroup(conversationId: ConversationId): Promise<void> {
-        await this.mls.deleteGroup(conversationId)
-        await this.persistMlsState()
-        await this.forgetLeavesGone(conversationId)
+    /**
+     * The account's approved devices into a group just founded, before its first message: one added after reads nothing
+     * written before. One left out holds nothing up: the sync `onGroupHeld` starts tries it again.
+     */
+    private async inviteOwnDevices(idpUrl: string, accessToken: string, conversationId: ConversationId): Promise<void> {
+        const verdict = this.verdictSnapshot()
+        if (!verdict) return
+        try {
+            await this.doAddOwnDevices(idpUrl, accessToken, conversationId, verdict)
+        } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn(`inviteOwnDevices: the account's devices left to the next sync of ${conversationId}`, e)
+        }
     }
 
     /** One device into the group: a commit of its own, then its Welcome. */
@@ -1957,25 +2156,10 @@ export class E2eeAdapter implements IE2eePort {
         actorUri: ActorUri,
         claimed: ClaimedKeyPackage,
     ): Promise<void> {
+        await this.settleOwnCommit(idpUrl, accessToken, conversationId)
         const out = await this.mls.addMember(conversationId, claimed.key_package)
-        const epoch = Number(await this.mls.getEpoch(conversationId)) + 1
-        try {
-            await this.directory.postCommit(idpUrl, accessToken, conversationId, epoch, out.commit, out.group_info)
-        } catch (e) {
-            // A commit left pending would block the group's next one, this add tried again included.
-            await this.mls.clearPendingCommit(conversationId)
-            throw e
-        }
-        await this.mls.mergePendingCommit(conversationId)
-        await this.persistMlsState()
-        // Our own IdP routes it: a local recipient's queue and push, or a signed AP
-        // `Create{Note}` (`mlsKind: welcome`) to the recipient's instance.
-        await this.directory.postWelcome(idpUrl, accessToken, {
-            recipient_actor_uri: actorUri,
-            recipient_device_id: claimed.device_id,
-            conversation_id: conversationId,
-            welcome_blob: out.welcome,
-        })
+        const posted = await this.postOwnCommit(idpUrl, accessToken, conversationId, addition(out, actorUri, claimed.device_id))
+        if (posted.kind === "lost") throw posted.error
     }
 
     async ensureGroupExists(
@@ -2002,6 +2186,25 @@ export class E2eeAdapter implements IE2eePort {
     }
 
     async consumePendingWelcomes(
+        idpUrl: string,
+        accessToken: string,
+        actorUri: ActorUri,
+    ): Promise<{ joined: number }> {
+        return this.welcomesRead(idpUrl, accessToken, actorUri)
+    }
+
+    // The IdP hands a Welcome out once: a second read meanwhile would find none, and its group not joined yet.
+    private readonly welcomesRead = oneAtATime((idpUrl: string, accessToken: string, actorUri: ActorUri) =>
+        this.doConsumePendingWelcomes(idpUrl, accessToken, actorUri),
+    )
+
+    /** Never from inside {@link inGroup}: the joins take their groups' turns. */
+    private async readWelcomesWaiting({ idpUrl, accessToken }: { idpUrl: string; accessToken: string }): Promise<void> {
+        const me = await this.storage.getBoundActorUri()
+        if (me) await this.consumePendingWelcomes(idpUrl, accessToken, me)
+    }
+
+    private async doConsumePendingWelcomes(
         idpUrl: string,
         accessToken: string,
         actorUri: ActorUri,
@@ -2061,7 +2264,10 @@ export class E2eeAdapter implements IE2eePort {
         me: ActorUri | null,
         { welcomeOverdue, siblingMayAdd }: { welcomeOverdue: boolean; siblingMayAdd: boolean },
     ): Promise<ConversationJoin> {
-        if (await this.mls.hasGroup(conversationId)) return { kind: "held" }
+        if (await this.mls.hasGroup(conversationId)) {
+            this.comingBack.delete(conversationId)
+            return { kind: "held" }
+        }
         if (!me) throw new Error("joinConversation: this device's storage is bound to no account")
         const deviceId = await this.storage.getOrCreateDeviceId()
         let join = this.unansweredJoins.get(conversationId) ?? null
@@ -2079,10 +2285,12 @@ export class E2eeAdapter implements IE2eePort {
                 if (!held) return { kind: "no-group" }
                 join = await this.mls.joinByExternalCommit(conversationId, held.group_info)
                 const standing = joinStanding(join.leaves, me, deviceId)
+                // One coming back may put its old leaf out as it joins, and then finds none of the account's.
                 const waits =
-                    standing === "not-added" ||
-                    (standing === "welcome-due" && !welcomeOverdue) ||
-                    (standing === "join" && siblingMayAdd)
+                    !this.comingBack.has(conversationId) &&
+                    (standing === "not-added" ||
+                        (standing === "welcome-due" && !welcomeOverdue) ||
+                        (standing === "join" && siblingMayAdd))
                 if (waits) {
                     await this.mls.clearPendingCommit(conversationId)
                     return { kind: standing === "join" ? "left-to-sibling" : standing }
@@ -2090,6 +2298,7 @@ export class E2eeAdapter implements IE2eePort {
             }
             const posted = await this.postJoin(idpUrl, accessToken, conversationId, join)
             if (posted.kind === "taken") {
+                this.comingBack.delete(conversationId)
                 await this.keepJoin(conversationId)
                 return { kind: "joined" }
             }
@@ -2503,37 +2712,25 @@ export class E2eeAdapter implements IE2eePort {
     /**
      * Commits to a group this device holds the changes `next` builds, one a commit, `next` asked
      * again after each — it answers `null` when nothing is left: a commit moves the epoch, and one
-     * lost to another member's may have done what was left. A commit losing its epoch (`409`) is
-     * dropped and the group caught up, at most five times; any other failure drops it and throws.
+     * lost to another member's may have done what was left. A commit losing its epoch is built again
+     * on the group caught up, at most five times; any other failure throws ({@link postOwnCommit}).
      * How many were merged.
      */
     private async commitEach(
         idpUrl: string,
         accessToken: string,
         conversationId: ConversationId,
-        next: () => Promise<(CommitOutput & { merged?: () => Promise<unknown> }) | null>,
+        next: () => Promise<BuiltCommit | null>,
     ): Promise<number> {
         let merged = 0
         let conflicts = 0
         for (;;) {
+            await this.settleOwnCommit(idpUrl, accessToken, conversationId)
             const step = await next()
             if (!step) return merged
-            const epoch = Number(await this.mls.getEpoch(conversationId)) + 1
-            try {
-                await this.directory.postCommit(idpUrl, accessToken, conversationId, epoch, step.commit, step.group_info)
-            } catch (e) {
-                await this.mls.clearPendingCommit(conversationId)
-                if (!(e instanceof IdpError && e.status === 409) || ++conflicts > MAX_EPOCH_CONFLICTS) {
-                    throw e
-                }
-                await this.catchUpCommits(idpUrl, accessToken, conversationId)
-                continue
-            }
-            await this.mls.mergePendingCommit(conversationId)
-            await this.persistMlsState()
-            await this.forgetLeavesGone(conversationId)
-            await step.merged?.()
-            merged++
+            const posted = await this.postOwnCommit(idpUrl, accessToken, conversationId, step)
+            if (posted.kind === "taken") merged++
+            else if (++conflicts > MAX_EPOCH_CONFLICTS) throw posted.error
         }
     }
 
@@ -2543,6 +2740,7 @@ export class E2eeAdapter implements IE2eePort {
             if (!(await this.mls.hasGroup(conversationId))) return
             const before = await this.mls.getEpoch(conversationId)
             await this.catchUpCommits(idpUrl, accessToken, conversationId)
+            if (!(await this.mls.hasGroup(conversationId))) return
             if ((await this.mls.getEpoch(conversationId)) !== before) await this.persistMlsState()
         })
     }
@@ -2617,17 +2815,7 @@ export class E2eeAdapter implements IE2eePort {
                     continue
                 }
                 const out = await this.mls.addMember(conversationId, claimed.key_package)
-                return {
-                    commit: out.commit,
-                    group_info: out.group_info,
-                    merged: () =>
-                        this.directory.postWelcome(idpUrl, accessToken, {
-                            recipient_actor_uri: me,
-                            recipient_device_id: device.deviceId,
-                            conversation_id: conversationId,
-                            welcome_blob: out.welcome,
-                        }),
-                }
+                return addition(out, me, device.deviceId)
             }
         })
         return { added, unclaimed: [...unclaimed] }
@@ -2660,11 +2848,7 @@ export class E2eeAdapter implements IE2eePort {
 
     async forgetGroup(conversationId: ConversationId): Promise<void> {
         await this.ensureInitialized(null)
-        await this.inGroup(conversationId, async () => {
-            await this.mls.deleteGroup(conversationId)
-            await this.persistMlsState()
-            await this.forgetLeavesGone(conversationId)
-        })
+        await this.inGroup(conversationId, () => this.dropGroup(conversationId))
     }
 
     // ─── Device revocation ─────────────────────────────────────────────
@@ -2695,31 +2879,30 @@ export class E2eeAdapter implements IE2eePort {
                 if (!(await this.mls.hasGroup(conversationId))) return
 
                 // Every leaf naming the device, one a commit.
-                for (;;) {
-                    const leafIndex = await this.mls.findLeafByDeviceId(conversationId, actorUri, deviceId)
-                    if (leafIndex == null) return
-                    try {
-                        const out = await this.mls.removeMember(conversationId, leafIndex)
-                        const epoch = Number(await this.mls.getEpoch(conversationId)) + 1
-                        await this.directory.postCommit(idpUrl, accessToken, conversationId, epoch, out.commit, out.group_info)
-                        await this.mls.mergePendingCommit(conversationId)
-                        if (!removed.includes(conversationId)) removed.push(conversationId)
-                        await this.persistMlsState()
-                        await this.forgetLeavesGone(conversationId)
-                    } catch (e) {
-                        // A commit left pending would block the group's next one.
-                        await this.mls.clearPendingCommit(conversationId).catch(() => {})
-                        // Per-group failure (often 409 epoch race) shouldn't block the rest.
-                        // eslint-disable-next-line no-console
-                        console.warn(`revokeDevice: per-group commit failed for ${conversationId}`, e)
-                        return
-                    }
+                try {
+                    const commits = await this.commitEach(idpUrl, accessToken, conversationId, async () => {
+                        const leafIndex = await this.mls.findLeafByDeviceId(conversationId, actorUri, deviceId)
+                        return leafIndex === null ? null : this.mls.removeMember(conversationId, leafIndex)
+                    })
+                    if (commits > 0) removed.push(conversationId)
+                } catch (e) {
+                    // Per-group failure shouldn't block the rest.
+                    // eslint-disable-next-line no-console
+                    console.warn(`revokeDevice: per-group commit failed for ${conversationId}`, e)
                 }
             })
         }
 
         return { removed_from: removed }
     }
+}
+
+/** A commit built and pending, with the Welcome of the device it adds. */
+type BuiltCommit = CommitOutput & { welcome?: OwnCommit["welcome"] }
+
+function addition(out: AddMemberOutput, actorUri: ActorUri, deviceId: DeviceId): BuiltCommit {
+    const welcome = { recipient_actor_uri: actorUri, recipient_device_id: deviceId, welcome_blob: out.welcome }
+    return { commit: out.commit, group_info: out.group_info, welcome }
 }
 
 function sameWords(a: readonly string[], b: readonly string[]): boolean {

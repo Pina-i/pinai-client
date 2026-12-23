@@ -62,14 +62,14 @@ describe("DeviceFanout", () => {
     it("syncs nothing before a device list is held, then syncs with the conversation ids", async () => {
         const { made, sync, groupHeld } = fanout()
         made.start()
-        made.conversationsChanged(ids("g1", "g2"))
+        made.conversationsChanged(ids("g1", "g9"))
         groupHeld()
         await settle()
         expect(sync).not.toHaveBeenCalled()
 
         made.devicesListed([device("laptop")])
         await settle()
-        expect(sync).toHaveBeenCalledExactlyOnceWith(IDP, "tok", ACTOR, ["g1", "g2"])
+        expect(sync).toHaveBeenCalledExactlyOnceWith(IDP, "tok", ACTOR, ["g1", "g9"])
     })
 
     it("syncs a list given before it started as it starts, with no conversation too", async () => {
@@ -119,6 +119,22 @@ describe("DeviceFanout", () => {
         await settle()
 
         expect(sync).toHaveBeenCalledTimes(2)
+    })
+
+    it("syncs a group held that isn't listed yet, and once listed names it once", async () => {
+        const { made, sync, groupHeld } = fanout()
+        made.start()
+        made.devicesListed([device("laptop")])
+        made.conversationsChanged(ids("g1"))
+        await settle()
+
+        groupHeld()
+        await settle()
+        expect(sync).toHaveBeenLastCalledWith(IDP, "tok", ACTOR, ["g1", "g9"])
+
+        made.conversationsChanged(ids("g9", "g1"))
+        await settle()
+        expect(sync).toHaveBeenLastCalledWith(IDP, "tok", ACTOR, ["g9", "g1"])
     })
 
     it("tries an unclaimed sibling again 5 s, 15 s, 60 s on, and stops once it is added", async () => {

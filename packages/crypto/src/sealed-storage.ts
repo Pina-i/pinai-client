@@ -119,6 +119,20 @@ interface IdentityKeypairJson {
 }
 
 /**
+ * This device's last commit to a group, kept from before it is posted: one whose answer never came is told in the
+ * log by its digest. Settled once the group is at `epoch`.
+ */
+export interface OwnCommit {
+    conversation_id: ConversationId
+    /** The epoch it opens. */
+    epoch: number
+    /** SHA-256 of the commit as posted. */
+    digest: Uint8Array
+    /** For the device it adds, posted once the commit is known taken. */
+    welcome: { recipient_actor_uri: ActorUri; recipient_device_id: DeviceId; welcome_blob: Uint8Array } | null
+}
+
+/**
  * Snapshot of the openmls provider's KV state plus a list of every
  * conversation we held an in-memory `Group` for at the moment of the
  * snapshot. Both fields go into one encrypted blob.
@@ -128,6 +142,7 @@ export interface MlsSnapshot {
     provider_state: Uint8Array
     /** Conversation UUIDs to call `Group.load_from_provider` on. */
     known_group_ids: ConversationId[]
+    own_commits: OwnCommit[]
 }
 
 /**
@@ -801,12 +816,24 @@ function keypairFromJson(j: IdentityKeypairJson): IdentityKeypair {
 interface MlsSnapshotJson {
     provider_state: number[]
     known_group_ids: ConversationId[]
+    /** Absent from a row written before it. */
+    own_commits?: OwnCommitJson[]
+}
+
+type OwnCommitJson = Omit<OwnCommit, "digest" | "welcome"> & {
+    digest: number[]
+    welcome: (Omit<NonNullable<OwnCommit["welcome"]>, "welcome_blob"> & { welcome_blob: number[] }) | null
 }
 
 function mlsSnapshotToJson(s: MlsSnapshot): MlsSnapshotJson {
     return {
         provider_state: Array.from(s.provider_state),
         known_group_ids: [...s.known_group_ids],
+        own_commits: s.own_commits.map((c) => ({
+            ...c,
+            digest: Array.from(c.digest),
+            welcome: c.welcome && { ...c.welcome, welcome_blob: Array.from(c.welcome.welcome_blob) },
+        })),
     }
 }
 
@@ -814,5 +841,10 @@ function mlsSnapshotFromJson(j: MlsSnapshotJson): MlsSnapshot {
     return {
         provider_state: Uint8Array.from(j.provider_state ?? []),
         known_group_ids: j.known_group_ids ?? [],
+        own_commits: (j.own_commits ?? []).map((c) => ({
+            ...c,
+            digest: Uint8Array.from(c.digest),
+            welcome: c.welcome && { ...c.welcome, welcome_blob: Uint8Array.from(c.welcome.welcome_blob) },
+        })),
     }
 }

@@ -37,8 +37,8 @@ export async function writeRestartState(): Promise<void> {
         await alice.engine.mergePendingCommit(GROUP)
         await bob.engine.joinGroup(GROUP, add.welcome, add.ratchet_tree)
 
-        await aliceStore.saveMlsSnapshot({ provider_state: await alice.engine.serializeStorage(), known_group_ids: [GROUP] })
-        await bobStore.saveMlsSnapshot({ provider_state: await bob.engine.serializeStorage(), known_group_ids: [GROUP] })
+        await aliceStore.saveMlsSnapshot({ provider_state: await alice.engine.serializeStorage(), known_group_ids: [GROUP], own_commits: [] })
+        await bobStore.saveMlsSnapshot({ provider_state: await bob.engine.serializeStorage(), known_group_ids: [GROUP], own_commits: [] })
         await aliceStore.saveIdentityKeypair(KEYPAIR)
     } finally {
         await world.close()

@@ -499,6 +499,12 @@ export interface IE2eePort {
      */
     restoreHistory(idpUrl: string, accessToken: string): Promise<{ entries: ArchivedEntry[]; skipped: number }>
 
+    /**
+     * What the account archived of one conversation from `since` on (ms, the IdP's clock), opened as
+     * {@link IE2eePort.restoreHistory} does, the newest 2,000 entries at most read for it; `null` while this device holds no words to open it with.
+     */
+    archivedSince(idpUrl: string, accessToken: string, conversationId: string, since: number): Promise<ArchivedEntry[] | null>
+
     /** The words this device keeps, for Settings → Devices. */
     loadStoredPassphrase(): Promise<string[] | null>
 

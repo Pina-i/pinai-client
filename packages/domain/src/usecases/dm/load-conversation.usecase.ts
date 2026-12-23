@@ -4,7 +4,7 @@ import { applyFederationStatus, mergeMessageHistory, type ConversationHistory, t
 import type { EditBody, ReactionBody, TextBody } from "../../models/e2ee"
 import { archivedEdit, archivedReaction, archivedText } from "../../models/history-archive"
 import { foldReaction, type ReactionApplication } from "../../models/reaction"
-import { editOf, editedSince, historyWire, receivedMessage } from "../../models/received-message"
+import { editOf, editedSince, historyWire, receivedMessage, type ReceivedText } from "../../models/received-message"
 import type { CachedTimelineMessage, IConversationCache } from "../../ports/conversation-cache.port"
 import type { IE2eePort } from "../../ports/e2ee.port"
 import { inConversationTurn } from "./conversation-turn.usecase"
@@ -27,21 +27,25 @@ type ReadRow<M> =
     | { kind: "message"; message: M; edit?: HeldEdit }
     | { kind: "reaction"; reaction: ReactionApplication; mine: boolean }
     | { kind: "nothing" }
+    | { kind: "unread" }
+
+/** A history row this device holds no key for: only the archive may bring it back (`fillFromArchiveUseCase`). */
+export type UnreadRow = Pick<ReceivedText, "id" | "createdAt">
 
 /**
  * A conversation opened: its first history page read (`openConversationUseCase`), each row this device doesn't hold
  * decrypted once and archived, then all of it into the cache in one change — the texts merged, the IdP's failed
- * deliveries, the reactions folded once their messages are in, the group's changes.
+ * deliveries, the reactions folded once their messages are in, the group's changes. Answers the rows it couldn't read.
  */
 export async function loadConversationUseCase<M extends CachedTimelineMessage>(
     session: ReadSession,
     conversationId: string,
     me: HistoryReader,
     deps: LoadConversationDeps<M>,
-): Promise<void> {
+): Promise<UnreadRow[]> {
     const history = await openConversationUseCase(session, conversationId, deps)
     // In the conversation's turn: a message the socket or a push decrypts meanwhile is found held, never decrypted twice.
-    await inConversationTurn(deps.cache, conversationId, () => intoCache(history, conversationId, me, session, deps))
+    return inConversationTurn(deps.cache, conversationId, () => intoCache(history, conversationId, me, session, deps))
 }
 
 async function intoCache<M extends CachedTimelineMessage>(
@@ -50,7 +54,7 @@ async function intoCache<M extends CachedTimelineMessage>(
     me: HistoryReader,
     session: ReadSession,
     deps: LoadConversationDeps<M>,
-): Promise<void> {
+): Promise<UnreadRow[]> {
     const rows = [...history.messages].reverse()
     const held = await deps.cache.read(conversationId)
     const heldById = new Map(held.messages.map((m) => [m.id, m]))
@@ -91,6 +95,7 @@ async function intoCache<M extends CachedTimelineMessage>(
         }
         return { ...t, messages, appliedReactionIds, groupEvents: mergeMessageHistory(t.groupEvents, history.events) }
     })
+    return rows.flatMap((row, i) => (read[i].kind === "unread" ? [{ id: row.id, createdAt: row.created_at }] : []))
 }
 
 async function readRow<M extends CachedTimelineMessage>(
@@ -140,7 +145,7 @@ async function readRow<M extends CachedTimelineMessage>(
             )
             return received
         case "nothing":
-            return received
+            return ciphertext && !app ? { kind: "unread" } : received
         default:
             return { kind: "message", message: deps.cache.toCached(received.message) }
     }

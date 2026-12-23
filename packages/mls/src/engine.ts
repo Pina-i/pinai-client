@@ -13,13 +13,14 @@ import type { ActorUri, ConversationId, DeviceId } from "@pinai/domain/models/e2
 import type { LeafClaim, LeafCredential, MlsLeaf } from "@pinai/domain/models/leaf-trust"
 import { refusesExternalCommit } from "@pinai/domain/models/new-device"
 import type { HpkeKeyPair, HpkeSealed, IHpkePort } from "@pinai/domain/ports/hpke.port"
-import type {
-    AddMemberOutput,
-    CommitOutput,
-    ExternalJoinOutput,
-    IMlsEngine,
-    MlsCiphertext,
-    ProcessOutcome,
+import {
+    OwnMessage,
+    type AddMemberOutput,
+    type CommitOutput,
+    type ExternalJoinOutput,
+    type IMlsEngine,
+    type MlsCiphertext,
+    type ProcessOutcome,
 } from "@pinai/domain/ports/mls-engine.port"
 import type {
     BundleCommitOutput,
@@ -30,6 +31,9 @@ import type {
     MlsBundle,
 } from "./bundle"
 import { decodeLeafCredential, encodeLeafCredential } from "./leaf-credential"
+
+// openmls's own words: a build hands its errors over as text.
+const OWN_MESSAGE = /Cannot decrypt own messages/
 
 export class MlsEngine<LoadInput = void> implements IMlsEngine, IHpkePort {
     /** Loaded once: the code, kept across `resetProvider`. */
@@ -356,7 +360,12 @@ export class MlsEngine<LoadInput = void> implements IMlsEngine, IHpkePort {
         const group = this.requireGroup(conversationId)
         const provider = this.requireProvider()
         const kinds = this.requireBundle().ProcessedKind
-        const processed = group.process_message(provider, msgBytes)
+        let processed
+        try {
+            processed = group.process_message(provider, msgBytes)
+        } catch (e) {
+            throw OWN_MESSAGE.test(String(e)) ? new OwnMessage(e) : e
+        }
         try {
             switch (processed.kind) {
                 case kinds.Application:
@@ -373,6 +382,7 @@ export class MlsEngine<LoadInput = void> implements IMlsEngine, IHpkePort {
                         kind: "commit",
                         leavesMet: processed.leaves_met.map((m) => mlsLeaf(m, false)),
                         joiner: brought ? mlsLeaf(brought, false) : null,
+                        removed,
                     }
                 }
                 case kinds.Proposal:

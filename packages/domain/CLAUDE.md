@@ -915,11 +915,12 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
 ### models/new-device.ts
 - What the members make of a device that committed itself in (`identity-provider/specs/e2ee.md
   § 3.4`, § 6.14). `refusesExternalCommit` — its removals reach only its joiner's account.
-  `newcomerProven(newcomer, tree, approves)` — proven by what the conversation holds: a words
+  `newcomerProven(newcomer, tree, approves, replaced)` — proven by what the conversation holds: a words
   approval under the key another leaf of its account carries in its own verifying words
   approval, at the newest generation those leaves carry; or a code approval by another device
   of its account with a leaf there, under that leaf's `drk_pub` (never one the newcomer
-  carries). The signatures go through `ApprovalCheck` (`@pinai/crypto`'s `credentialApproved`):
+  carries); or a leaf of the same device over the same root key, there still or put out by its
+  own commit (`replaced`): it is back, not new. The signatures go through `ApprovalCheck` (`@pinai/crypto`'s `credentialApproved`):
   credentials decode leniently, so the rule checks every one itself.
 - `NewDeviceSeen` (`IE2eePort.onNewDevice`) → `NewDeviceLine`: this device's own timeline entry,
   one per commit (`newDeviceLine`'s id: the epoch and the device), dated by the commit,
@@ -1034,6 +1035,19 @@ on Hermes and in Node —, and eslint blocks the browser-only globals that admit
   then tried, and only an edit of that message changes the copy — its text, `edited`, its time —,
   archived under the copy's author; a later edit come live meanwhile stays. A row that doesn't
   decrypt (read already, its keys gone) changes nothing.
+- It answers the rows it neither held nor could read (`UnreadRow`), which show as nothing.
+
+### usecases/dm/fill-from-archive.usecase.ts
+- `fillFromArchiveUseCase` — after each load, not waited for: the messages written before this device
+  was in, from the archive, where another of the user's devices put them. Wanted: the placeholders held
+  and the load's `UnreadRow`s. The archive is read newest first down to the oldest one's date, less
+  `ARCHIVE_CLOCK_SLACK_MS` (`IE2eePort.archivedSince`, `null` without the words), never stopped as soon as
+  they are found: an edit may come after in the read, and a held copy is never replaced.
+- Only what was wanted goes in (`withRestored`), with its reactions — one read here while its message
+  wasn't held counts then. A placeholder that was a reaction goes onto its message; a reaction only
+  history holds stays out, its undoing perhaps unseen.
+- One not found is looked for again after `archiveLookDelay` (30 s, doubling, an hour at most), kept
+  per device core; a look that failed doesn't count.
 
 ### usecases/dm/send-message.usecase.ts
 - `MessageSends` — a running app's sends, one instance: it keeps what must outlive a screen, the sends still under way (`settleStale` never fails one waiting for its

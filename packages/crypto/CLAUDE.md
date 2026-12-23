@@ -47,7 +47,8 @@ Three collaborators could not come, and the shape of each is the mobile work:
   `meta` (device UUID + non-extractable AES-GCM CryptoKey),
   `identity` (encrypted MSK/SSK/USK bundle), `mls_snapshot`
   (encrypted snapshot of the openmls provider state +
-  `knownGroupIds[]`), `recovery_passphrase` (`current`: the account's 24
+  `knownGroupIds[]` + `own_commits`, this device's last commit to each group: its epoch, its
+  digest and the Welcome still to post), `recovery_passphrase` (`current`: the account's 24
   words, the one generation they give, the root key the device approved
   itself over with them, and their salt and HAK, so a check runs no Argon2id;
   `pending`: words minted whose `PUT` is unanswered, with their key, HAK and when the row was
@@ -154,6 +155,9 @@ Three collaborators could not come, and the shape of each is the mobile work:
   `PINAI-PUSH-MESSAGE-v1\n<device id>`; opened and handed to the domain's parser, `null` for anything that doesn't open
   or read. `apps/web/test/fixtures/push-message-seal.json` is the instance's own fixture, copied, never regenerated.
   `decryptInbound` loads the MLS snapshot first: a phone woken by a push decrypts before anything else ran.
+  Given a session, it also reads the Welcomes waiting when the device holds no group for the conversation: a contact's
+  first message is pushed ahead of the app reading its Welcome. The IdP hands each Welcome out once, so
+  `consumePendingWelcomes` runs one at a time (`oneAtATime`), a call made meanwhile answered by the next run.
 - **`attestation-chain.adapter.ts`** — what a device checks itself, Ed25519
   strict (`verifyStrict`, a small-order key refused) as the IdP checks root keys.
   `verifyLeafCredential(leaf, jwks)` — § 3.4's checks 1–5 on a leaf or a
@@ -273,6 +277,20 @@ Three collaborators could not come, and the shape of each is the mobile work:
   - `commitEach` — the one loop for a run of commits (`pruneGroup`,
     `addOwnDevices`, `refreshOwnLeaf`, `removeUntrustedLeaves`): one a commit,
     looked at again after each, an epoch race caught up and tried again, five at most.
+  - **This device's own commits** (`postOwnCommit`, for every commit but a join's): saved as pending
+    (`OwnCommit`) with the state before the post, since a commit taken whose answer is lost can't be
+    applied from the log afterwards. A `409` or no answer reads the log: its own digest there →
+    merged, its Welcome posted; another commit → caught up, `lost`; nothing there after no answer, or
+    a log that can't be read, keeps it pending, a reload included, for the next catch-up or the next
+    commit (`settleOwnCommit`) — dropped then if it never got there. A `409` whose log doesn't move
+    the group throws: another try would only use up a KeyPackage.
+  - **A group stuck on a commit of its own** (`isStuckOn`: the engine's `OwnMessage` at the next
+    epoch, nothing kept to merge it — a device from before `own_commits`): `comeBack` lets the group
+    go once the DS shows a GroupInfo, and joins again by external commit in the same turn; a join
+    failing there is `joinConversation`'s, which then waits for no Welcome nor sibling. Never for
+    another commit it can't apply: a refusal must not end in a join. A commit another tab of this
+    device made is left alone, known by the snapshot that tab saved; the tab behind catches up at its
+    next load. `OwnMessage` rests on openmls's own words, which the engine's contract pins.
   - Every commit posted goes with the GroupInfo the engine made for its epoch
     (`postCommit`), what a device with no sibling in the group joins by. A
     proposal is dropped by the engine: `decryptInbound` answers `null`, as for
@@ -296,12 +314,17 @@ Three collaborators could not come, and the shape of each is the mobile work:
     — in `decryptInbound` or the catch-up — answers its `joiner`, met after the leaf checks
     (`meetNewcomer`): another account's, its leaf not shown forged and not proven
     (`newcomerProven` over the tree as the commit left it, the signatures checked by
-    `credentialApproved`), goes to `onNewDevice` with the commit's epoch and `created_at` — the
+    `credentialApproved`; one back over a leaf of its own, there still or put out by the commit, is
+    no new device), goes to `onNewDevice` with the commit's epoch and `created_at` — the
     line. One applied before any listener waits for the first. Never thrown: the commit is in.
   - **`ensureGroupExists`** founds only while the conversation has no GroupInfo;
     one held, or epoch 1 lost to another founding (`409`), is `GroupToJoin`: the
     send waits for the join instead of using up a KeyPackage of each of the
     contact's devices.
+    A founding brings the account's approved devices in too (`inviteOwnDevices`, on
+    the last verdict), before the caller encrypts the first message: added after, they
+    would never read it. One that can't be added doesn't hold the message up: the
+    fanout tries it again.
   - **`refreshOwnLeaf`** — a commit putting the credential the device makes now
     into its own leaf when the leaf carries another: one from before the leaf
     binding, before a renewal — a registration under way is waited for —, or
@@ -401,6 +424,8 @@ Three collaborators could not come, and the shape of each is the mobile work:
     when the socket comes back. Past `ARCHIVE_BUFFER_LIMIT` the oldest go — a
     warning once a page load —, their ids free to be queued again. A wipe drops
     the hold and any write of the row still waiting.
+    `archivedSince` reads one conversation's entries down to a date, 20 pages (2,000 entries) at
+    most: a message nobody archived would otherwise read the whole archive at each start.
     `restoreHistory` opens each entry under the ids its row carries: one moved
     is skipped. Each entry keeps its row's `created_at` (`archivedAt`), what a reaction snapshot is
     dated by.
@@ -593,7 +618,7 @@ above, the sections above win.
   and plain decrypts stay outside: openmls encrypts with a commit pending,
   and the past-epoch window covers the merge that follows.
 - A founding whose first add fails drops the group it created
-  (`forgetFoundedGroup`): another device most likely founded it first, and
+  (`dropGroup`): another device most likely founded it first, and
   a group holding only this device would take its sends unread. The claim
   happens before the group is created, so a refused claim leaves nothing.
 - `apps/web/test/e2ee-integration.spec.ts` drives it against the real
@@ -603,14 +628,15 @@ above, the sections above win.
 - `addContactToGroup` claims a KeyPackage of each of the contact's
   devices (`claimEachDevice`) and adds them one a commit, so every device
   of theirs reads the group; only the first one's failure is the
-  caller's. A commit POST that fails clears its pending commit, so the
-  add can be tried again.
+  caller's.
 - `catchUp(idpUrl, token, conversationId)` applies the DS's commits past
   the local epoch for a held group; `useIdpWebSocket` calls it on every
   `mls_commit` push, so a device sends at the epoch the others are at.
 - `onGroupHeld(listener)` fires after this device founds a group
   (`addContactToGroup` on a first send) or joins one
-  (`consumePendingWelcomes`): the moment its siblings can be added.
+  (`consumePendingWelcomes`): the moment its siblings can be added —
+  those a founding couldn't bring in itself. The fanout syncs that group, listed
+  yet or not.
 - Every member's Welcome carries the ratchet tree: the wasm crate's
   `join_config` sets the extension on join, and a group joined before
   takes it when loaded.
@@ -625,7 +651,7 @@ above, the sections above win.
 - Commits out, one Remove a leaf, every device of an actor the roster
   doesn't hold (`leavesToRemove`), looking at the leaves again after each
   commit. A `409` clears the pending commit, catches up on the DS's log and
-  looks again — at most five times; any other failure clears it and throws.
+  looks again — at most five times; any other failure throws.
 - `apps/web/test/e2ee-integration.spec.ts` drives it against the real
   engine: the one removed reads nothing after, a lost commit leaves the
   group able to commit, two admins at once converge, and the one removed
@@ -767,7 +793,8 @@ vitest setup, so a package's specs sit there until it needs its own.
   of a KeyPackage from before; the members of a conversation a device joins by
   itself — no line after the words or a code, the line after a start over, one per
   member of a group, none on the account's own devices nor for a sibling's Welcome,
-  an external commit removing another account's leaf refused. `new-device.spec.ts` —
+  an external commit removing another account's leaf refused; its own commit's answer lost — in
+  the page load, over a reload, the app closed meanwhile —, a group stuck on one, another tab's. `new-device.spec.ts` —
   the proof rule's table; `new-device-line-cache.spec.ts` and `new-device-line.spec.ts`
   — the line in the persisted cache and on screen.
 - `apps/web/test/leaf-approvals.spec.ts` — what a device's leaves would carry, over the

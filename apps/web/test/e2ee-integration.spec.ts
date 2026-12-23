@@ -44,7 +44,7 @@ import { base64ToBytes, bytesToBase64 } from "@pinai/domain/lib/bytes"
 import { KeyPackageUnavailable } from "@pinai/domain/models/group"
 import { GroupToJoin, WELCOME_WAIT_MS } from "@pinai/domain/models/conversation-join"
 import { ConversationJoins, enterConversationUseCase } from "@pinai/domain/usecases/e2ee/join-conversations.usecase"
-import { approvalBytes, deviceHpkeKeyBytes } from "@pinai/crypto/canonical-bytes"
+import { approvalBytes, archiveEntryAad, deviceHpkeKeyBytes } from "@pinai/crypto/canonical-bytes"
 import type { LeafCredential, UntrustedLeaf } from "@pinai/domain/models/leaf-trust"
 import type { NewDeviceSeen } from "@pinai/domain/models/new-device"
 
@@ -75,6 +75,12 @@ import type { RearchiveDue } from "@pinai/domain/models/history-rearchive"
 import type { DeviceListEntry } from "@pinai/domain/models/device"
 import type { Admission } from "@pinai/domain/models/admission"
 import { oneAtATime } from "@pinai/domain/lib/one-at-a-time"
+import type { DirectMessage } from "@pinai/domain/models/dm"
+import { archivedText, encodeArchiveEnvelope } from "@pinai/domain/models/history-archive"
+import type { CachedTimelineMessage, ConversationTimeline, IConversationCache } from "@pinai/domain/ports/conversation-cache.port"
+import type { IDmPort } from "@pinai/domain/ports/dm.port"
+import { fillFromArchiveUseCase } from "@pinai/domain/usecases/dm/fill-from-archive.usecase"
+import { loadConversationUseCase } from "@pinai/domain/usecases/dm/load-conversation.usecase"
 import { syncOwnGroupsUseCase } from "@pinai/domain/usecases/e2ee/sync-own-groups.usecase"
 import {
     emptyDeviceTrust,
@@ -758,6 +764,69 @@ describe("MLS E2EE — full-loop integration (Alice + Bob)", () => {
         const consumed = await bob.e2ee.consumePendingWelcomes(sharedIssuer, "bob-token", bobLocal)
         expect(consumed.joined).toBe(1)
         expect(await bob.mls.getEpoch(conversationId)).toBe(await alice.mls.getEpoch(conversationId))
+    })
+})
+
+describe("MLS E2EE — a first message ahead of its Welcome", () => {
+    const conversationId: ConversationId = "bbbb2222-3333-4444-5555-666677778888"
+    const issuer = "https://idp.shared.example"
+    const [aliceActor, bobActor] = ["alice", "bob"].map((name) => asActorUri(`${issuer}/users/${name}_w3l0m`))
+    const session = { idpUrl: issuer, accessToken: "bob-token" }
+    const text = (t: string): ApplicationMessage<TextBody> => ({ version: 1, kind: "text", body: { text: t } })
+    const textOf = (app: ApplicationMessage | null) => (app?.body as TextBody | undefined)?.text
+
+    /** Alice's first messages to Bob, whose app isn't running: his Welcome waits on the IdP. */
+    async function writtenTo(...texts: string[]) {
+        const directory = new InMemoryKeyDirectory()
+        directory.senderIssuer = issuer
+        const alice = await buildAdapter(directory, "alice-token", aliceActor)
+        const bob = await buildAdapter(directory, "bob-token", bobActor)
+        await alice.e2ee.register(issuer, "alice-token", aliceActor)
+        await bob.e2ee.register(issuer, "bob-token", bobActor)
+        await alice.e2ee.ensureGroupExists(issuer, "alice-token", conversationId, bobActor)
+        const ciphertexts: Uint8Array[] = []
+        for (const t of texts) ciphertexts.push(await alice.e2ee.encryptOutbound(conversationId, text(t)))
+        return { directory, bob: await reload(directory, bob), ciphertexts }
+    }
+
+    it("reads the Welcome waiting, then the message, on a phone a push woke", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("kia ora")
+
+        expect(textOf(await bob.e2ee.decryptInbound(conversationId, ciphertexts[0], session))).toBe("kia ora")
+        // Kept: the app opened next holds the group.
+        expect(await (await reload(directory, bob)).e2ee.heldGroups()).toEqual([conversationId])
+    })
+
+    it("waits for the Welcomes another caller is reading: the IdP hands each out once", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("one", "two")
+        const reads = vi.spyOn(directory, "getWelcomes")
+
+        const [, ...read] = await Promise.all([
+            bob.e2ee.consumePendingWelcomes(issuer, "bob-token", bobActor),
+            ...ciphertexts.map((c) => bob.e2ee.decryptInbound(conversationId, c, session)),
+        ])
+
+        expect(read.map(textOf)).toEqual(["one", "two"])
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(2)
+    })
+
+    it("asks for the Welcomes once for a whole page it can't read", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("one", "two", "three", "four")
+        await directory.getWelcomes(issuer, "bob-token", await bob.e2ee.getDeviceId())
+        const reads = vi.spyOn(directory, "getWelcomes")
+
+        const read = await Promise.allSettled(ciphertexts.map((c) => bob.e2ee.decryptInbound(conversationId, c, session)))
+
+        expect(read.map((r) => r.status)).toEqual(["rejected", "rejected", "rejected", "rejected"])
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(2)
+    })
+
+    it("reads nothing without a session to ask with", async () => {
+        const { directory, bob, ciphertexts } = await writtenTo("kia ora")
+        const reads = vi.spyOn(directory, "getWelcomes")
+
+        await expect(bob.e2ee.decryptInbound(conversationId, ciphertexts[0])).rejects.toThrow("No MLS group state")
+        expect(reads).not.toHaveBeenCalled()
     })
 })
 
@@ -1871,6 +1940,93 @@ describe("MLS E2EE — a device acting on approval judges its account's leaves",
     const leavesOf = async (ctx: AdapterCtx) =>
         (await ctx.mls.groupLeaves(conversationId)).map((leaf) => [leaf.credential?.device_id, leaf.credential?.drk_pub])
 
+    describe("founding a conversation", () => {
+        const founded: ConversationId = "cdcd1111-2222-3333-4444-555566667777"
+        const says = async (ctx: AdapterCtx, token: string, ciphertext: Uint8Array) =>
+            ((await ctx.e2ee.decryptInbound(founded, ciphertext, { idpUrl: issuer, accessToken: token }))?.body as TextBody).text
+
+        /** Dan's laptop, which reviewed the list, with a phone it approved and a tablet nobody did; Eve, whom no one wrote to yet. */
+        async function aboutToWrite(options: { holding?: boolean } = {}) {
+            const account = await danAccount(options)
+            const { directory, laptop, self, rows } = account
+            const eve = await registered(directory, "eve-token", eveActor)
+            const phone = await registered(directory, "phone-token", danActor)
+            const tablet = await registered(directory, "tablet-token", danActor)
+            const [phoneRow, tabletRow] = [await asListed(phone, danActor), await asListed(tablet, danActor)]
+            rows.push(listedDevice(phoneRow, [approvedBy(self, phoneRow)]), listedDevice(tabletRow))
+            await laptop.e2ee.reviewDevices(issuer, "laptop-token", danActor, rows)
+            return { ...account, eve, phone, tablet, phoneRow }
+        }
+
+        /** What claiming a KeyPackage of Dan's devices does; Eve's go as they are. */
+        function claimsOf(directory: InMemoryKeyDirectory, dans: (claimed: () => Promise<ClaimedKeyPackage>) => Promise<ClaimedKeyPackage>) {
+            const claim = directory.claimKeyPackage.bind(directory)
+            return vi
+                .spyOn(directory, "claimKeyPackage")
+                .mockImplementation((idpUrl, token, actor, deviceId) =>
+                    actor === danActor ? dans(() => claim(idpUrl, token, actor, deviceId)) : claim(idpUrl, token, actor, deviceId),
+                )
+        }
+
+        it("brings the account's approved devices in before the first message: the phone reads it, and the answer", async () => {
+            const { directory, laptop, eve, phone, tablet } = await aboutToWrite()
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+            const first = await laptop.e2ee.encryptOutbound(founded, text("kia ora"))
+
+            await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+            await eve.e2ee.catchUp(issuer, "eve-token", founded)
+            expect(await says(eve, "eve-token", first)).toBe("kia ora")
+            const answer = await eve.e2ee.encryptOutbound(founded, text("tēnā koe"))
+            await phone.e2ee.consumePendingWelcomes(issuer, "phone-token", danActor)
+            expect([await says(phone, "phone-token", first), await says(phone, "phone-token", answer)]).toEqual(["kia ora", "tēnā koe"])
+            await tablet.e2ee.consumePendingWelcomes(issuer, "tablet-token", danActor)
+            expect(await tablet.e2ee.heldGroups()).toEqual([])
+            expect(directory.epochConflicts).toBe(0)
+        })
+
+        it("writes all the same when a device can't be added, left to the next sync", async () => {
+            const { directory, laptop, eve, phone, phoneRow, deps } = await aboutToWrite()
+            const claim = claimsOf(directory, async () => Promise.reject(new IdpError(409, "conflict", "No KeyPackage left")))
+            const held = vi.fn()
+            laptop.e2ee.onGroupHeld(held)
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+            const first = await laptop.e2ee.encryptOutbound(founded, text("kia ora"))
+
+            expect(held).toHaveBeenCalledExactlyOnceWith(founded)
+            await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+            expect(await says(eve, "eve-token", first)).toBe("kia ora")
+            claim.mockRestore()
+            await syncOwnGroupsUseCase(issuer, "laptop-token", danActor, [founded], deps)
+            expect(directory.welcomeRouting.filter((w) => w.conversation_id === founded).map((w) => w.recipient_device_id)).toContain(phoneRow.deviceId)
+            await phone.e2ee.consumePendingWelcomes(issuer, "phone-token", danActor)
+            expect(await phone.e2ee.heldGroups()).toEqual([founded])
+        })
+
+        it("writes all the same when the commit adding a device is lost on its way", async () => {
+            const { directory, laptop, eve } = await aboutToWrite()
+            claimsOf(directory, async (claimed) => {
+                directory.failNextCommit = true
+                return claimed()
+            })
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+            const first = await laptop.e2ee.encryptOutbound(founded, text("kia ora"))
+
+            await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+            expect(await says(eve, "eve-token", first)).toBe("kia ora")
+        })
+
+        it("adds none of the account's devices without the words", async () => {
+            const { directory, laptop } = await aboutToWrite({ holding: false })
+
+            await laptop.e2ee.ensureGroupExists(issuer, "laptop-token", founded, eveActor)
+
+            expect(directory.welcomeRouting.filter((w) => w.conversation_id === founded).map((w) => w.recipient_actor_uri)).toEqual([eveActor])
+        })
+    })
+
     it("adds a sibling found approved, and never one nobody approved", async () => {
         const { directory, bob, laptop, self, rows, sync } = await danAccount()
         const phone = await registered(directory, "phone-token", danActor)
@@ -2857,5 +3013,278 @@ describe("MLS E2EE — the members of a conversation a device joins by itself", 
         expect(await bob.mls.getEpoch(group)).toBe(epoch)
         expect(await leavesOf(bob, group, carol)).toHaveLength(1)
         expect(bobSees).toEqual([])
+    })
+})
+
+describe("MLS E2EE — this device's own commit, its answer lost", () => {
+    const conversationId: ConversationId = "efef1111-2222-3333-4444-555566667777"
+    const issuer = "https://idp.shared.example"
+    const [aliceActor, bobActor, carolActor] = ["alice", "bob", "carol"].map((name) => asActorUri(`${issuer}/users/${name}_o1w2n`))
+    const text = (t: string): ApplicationMessage<TextBody> => ({ version: 1, kind: "text", body: { text: t } })
+    const catchUp = (ctx: AdapterCtx, token: string) => ctx.e2ee.catchUp(issuer, token, conversationId)
+    const addCarol = (ctx: AdapterCtx) => ctx.e2ee.addContactToGroup(issuer, "alice-token", conversationId, carolActor)
+    const joinsFromWelcome = (ctx: AdapterCtx, token: string, actor: ActorUri) => ctx.e2ee.consumePendingWelcomes(issuer, token, actor)
+
+    async function reads(from: AdapterCtx, to: AdapterCtx, token: string, words: string) {
+        const sent = await from.e2ee.encryptOutbound(conversationId, text(words))
+        const read = await to.e2ee.decryptInbound(conversationId, sent, { idpUrl: issuer, accessToken: token })
+        expect((read?.body as TextBody).text).toBe(words)
+    }
+
+    /** Alice, holding her words, in a group with Bob; Carol registered, in nothing yet. */
+    async function aliceWithBob() {
+        const directory = new InMemoryKeyDirectory()
+        directory.senderIssuer = issuer
+        const history = new FakeHistoryIdp()
+        const alice = await buildAdapter(directory, "alice-token", aliceActor, history)
+        await alice.e2ee.register(issuer, "alice-token", aliceActor)
+        await (await accountKey(history)).hold(alice)
+        const bob = await buildAdapter(directory, "bob-token", bobActor)
+        const carol = await buildAdapter(directory, "carol-token", carolActor)
+        await bob.e2ee.register(issuer, "bob-token", bobActor)
+        await carol.e2ee.register(issuer, "carol-token", carolActor)
+        await alice.e2ee.addContactToGroup(issuer, "alice-token", conversationId, bobActor)
+        await joinsFromWelcome(bob, "bob-token", bobActor)
+        return { directory, alice, bob, carol }
+    }
+
+    /** All three read each other, at one epoch. */
+    async function expectInStep(alice: AdapterCtx, bob: AdapterCtx, carol: AdapterCtx) {
+        await catchUp(bob, "bob-token")
+        await reads(alice, bob, "bob-token", "from Alice")
+        await reads(carol, alice, "alice-token", "from Carol")
+        await reads(bob, carol, "carol-token", "from Bob")
+    }
+
+    it("merges the commit the log has, and sends its Welcome: nobody is added twice", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+
+        directory.loseNextAnswer = true
+        await addCarol(alice)
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(alice, bob, carol)
+        expect((await alice.mls.groupLeaves(conversationId)).length).toBe(3)
+        expect(directory.epochConflicts).toBe(0)
+    })
+
+    it("picks it up after a reload when the log couldn't be read either", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        directory.loseNextAnswer = true
+        directory.failNextLogRead = true
+        await expect(addCarol(alice)).rejects.toThrow("Failed to fetch")
+
+        const reloaded = await reload(directory, alice)
+        await catchUp(reloaded, "alice-token")
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(reloaded, bob, carol)
+        expect((await reloaded.mls.groupLeaves(conversationId)).length).toBe(3)
+    })
+
+    it("picks it up when the app was closed before the answer came", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        await new Promise<void>((stored) => {
+            directory.afterCommitStored = () => {
+                stored()
+                return new Promise(() => undefined)
+            }
+            void addCarol(alice)
+        })
+        directory.afterCommitStored = null
+
+        const reloaded = await reload(directory, alice)
+        // Read before anything else: Bob is an epoch ahead by then.
+        await catchUp(bob, "bob-token")
+        await reads(bob, reloaded, "alice-token", "while it was closed")
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(reloaded, bob, carol)
+    })
+
+    it("drops one that never got there, and commits again after a reload", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        directory.failNextCommit = true
+        await expect(addCarol(alice)).rejects.toThrow("connection reset")
+        await reads(alice, bob, "bob-token", "meanwhile")
+
+        const reloaded = await reload(directory, alice)
+        await addCarol(reloaded)
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+
+        await expectInStep(reloaded, bob, carol)
+        expect((await reloaded.mls.groupLeaves(conversationId)).length).toBe(3)
+    })
+
+    describe("nothing kept of it", () => {
+        /** As a version keeping nothing of its commits left the device: one taken, and dropped here. */
+        async function stuck() {
+            const world = await aliceWithBob()
+            const { directory, alice, bob } = world
+            const update = await alice.mls.update(conversationId)
+            const epoch = Number(await alice.mls.getEpoch(conversationId)) + 1
+            await directory.postCommit(issuer, "alice-token", conversationId, epoch, update.commit, update.group_info)
+            await alice.mls.clearPendingCommit(conversationId)
+            await catchUp(bob, "bob-token")
+            return world
+        }
+
+        it.each([
+            ["in the page load that made it", async (_: InMemoryKeyDirectory, ctx: AdapterCtx) => ctx],
+            ["after a reload", reload],
+        ])("leaves the group and joins again by itself, %s", async (_, opened) => {
+            const { directory, alice: before, bob, carol } = await stuck()
+            await before.e2ee.encryptOutbound(conversationId, text("saves its state"))
+            const alice = await opened(directory, before)
+            const held = vi.fn()
+            alice.e2ee.onGroupHeld(held)
+            const lines = vi.fn()
+            bob.e2ee.onNewDevice(lines)
+
+            await catchUp(alice, "alice-token")
+
+            expect(held).toHaveBeenCalledExactlyOnceWith(conversationId)
+            await addCarol(alice)
+            await joinsFromWelcome(carol, "carol-token", carolActor)
+            await expectInStep(alice, bob, carol)
+            expect(lines).not.toHaveBeenCalled()
+        })
+
+        it("goes on with the commit it was making", async () => {
+            const { alice, bob, carol } = await stuck()
+
+            await addCarol(alice).catch(() => addCarol(alice))
+            await joinsFromWelcome(carol, "carol-token", carolActor)
+
+            await expectInStep(alice, bob, carol)
+        })
+
+        it("joins at the next look when the join fails, without waiting for a Welcome", async () => {
+            const { directory, alice, bob } = await stuck()
+            vi.spyOn(directory, "postCommit").mockRejectedValueOnce(new IdpError(429, "rate_limited", "Later"))
+            await catchUp(alice, "alice-token")
+            expect(await alice.e2ee.heldGroups()).toEqual([])
+
+            const options = { welcomeOverdue: false, siblingMayAdd: true }
+            expect(await alice.e2ee.joinConversation(issuer, "alice-token", conversationId, options)).toEqual({ kind: "joined" })
+
+            await catchUp(bob, "bob-token")
+            await reads(alice, bob, "bob-token", "back")
+        })
+
+        it("keeps the group while the instance has none to join", async () => {
+            const { directory, alice, bob } = await stuck()
+            vi.spyOn(directory, "getGroupInfo").mockResolvedValue(null)
+
+            await catchUp(alice, "alice-token")
+
+            expect(await alice.e2ee.heldGroups()).toEqual([conversationId])
+            await reads(alice, bob, "bob-token", "still sent, an epoch behind")
+        })
+    })
+
+    it("stays in a group over a commit it can't read that isn't its own", async () => {
+        const { directory, alice } = await aliceWithBob()
+        const epoch = Number(await alice.mls.getEpoch(conversationId)) + 1
+        await directory.postCommit(issuer, "bob-token", conversationId, epoch, new Uint8Array([1, 2, 3]), new Uint8Array([4]))
+        const joined = vi.spyOn(alice.mls, "joinByExternalCommit")
+
+        await catchUp(alice, "alice-token")
+
+        expect(joined).not.toHaveBeenCalled()
+        expect(await alice.e2ee.heldGroups()).toEqual([conversationId])
+    })
+
+    it("leaves a commit another tab made to that tab, and doesn't use up a KeyPackage a try", async () => {
+        const { directory, alice, bob, carol } = await aliceWithBob()
+        const otherTab = await reload(directory, alice)
+        await catchUp(otherTab, "alice-token")
+
+        await addCarol(alice)
+        await joinsFromWelcome(carol, "carol-token", carolActor)
+        await catchUp(otherTab, "alice-token")
+        // Its state saved over the other's: what it knows of that commit is saved with it.
+        await otherTab.e2ee.encryptOutbound(conversationId, text("from the tab behind"))
+        await catchUp(otherTab, "alice-token")
+
+        await expectInStep(alice, bob, carol)
+        expect((await alice.mls.groupLeaves(conversationId)).length).toBe(3)
+        const claims = vi.spyOn(directory, "claimEachDevice")
+        await expect(addCarol(otherTab)).rejects.toMatchObject({ status: 409 })
+        expect(claims).toHaveBeenCalledOnce()
+        expect(directory.epochConflicts).toBe(1)
+    })
+})
+
+describe("MLS E2EE — a message written before this device was in", () => {
+    it("reads it from what the user's other device archived, and what comes after by itself", async () => {
+        const conversationId: ConversationId = "baba1111-2222-3333-4444-555566667777"
+        const issuer = "https://idp.shared.example"
+        const [danActor, eveActor] = ["dan", "eve"].map((name) => asActorUri(`${issuer}/users/${name}_b4u1n`))
+        const session = { idpUrl: issuer, accessToken: "phone-token" }
+        const text = (t: string): ApplicationMessage<TextBody> => ({ version: 1, kind: "text", body: { text: t } })
+        const directory = new InMemoryKeyDirectory()
+        directory.senderIssuer = issuer
+        const history = new FakeHistoryIdp()
+        const account = await accountKey(history)
+        const device = async (token: string, actor: ActorUri, archive: FakeHistoryIdp | null) => {
+            const ctx = await buildAdapter(directory, token, actor, archive)
+            await ctx.e2ee.register(issuer, token, actor)
+            return ctx
+        }
+        const browser = await device("browser-token", danActor, history)
+        const eve = await device("eve-token", eveActor, null)
+        const phone = await device("phone-token", danActor, history)
+        await account.hold(phone)
+
+        // The browser founds it and writes, the phone not added; Eve answers once the phone joined by itself.
+        await browser.e2ee.ensureGroupExists(issuer, "browser-token", conversationId, eveActor)
+        const first = await browser.e2ee.encryptOutbound(conversationId, text("kia ora"))
+        const join = await phone.e2ee.joinConversation(issuer, "phone-token", conversationId, { welcomeOverdue: true, siblingMayAdd: false })
+        expect(join.kind).toBe("joined")
+        await eve.e2ee.consumePendingWelcomes(issuer, "eve-token", eveActor)
+        await eve.e2ee.catchUp(issuer, "eve-token", conversationId)
+        const answer = await eve.e2ee.encryptOutbound(conversationId, text("tēnā koe"))
+
+        const row = (id: string, sender: ActorUri, ciphertext: Uint8Array, created_at: string): DirectMessage => ({
+            id,
+            conversation_id: conversationId,
+            sender_actor_uri: sender,
+            sender_display_name: "",
+            mls_ciphertext: bytesToBase64(ciphertext),
+            activity_uri: "",
+            federation_status: "delivered",
+            created_at,
+            edited_at: null,
+            reply_to_id: null,
+        })
+        const [m1, m2] = [crypto.randomUUID(), crypto.randomUUID()]
+        const [t1, t2] = ["2026-12-23T14:33:54.000Z", "2026-12-23T14:36:00.000Z"]
+        const messages = [row(m2, eveActor, answer, t2), row(m1, danActor, first, t1)]
+        let timeline: ConversationTimeline<CachedTimelineMessage> = { messages: [], appliedReactionIds: {}, groupEvents: [], newDeviceLines: [] }
+        const cache: IConversationCache<CachedTimelineMessage> = {
+            read: async () => timeline,
+            update: async (_id, change) => {
+                timeline = change(timeline)
+            },
+            conversationIds: async () => [conversationId],
+            toCached: (m) => m,
+        }
+        const me = { address: "dan_b4u1n@idp.shared.example", display_name: "Dan", preferred_username: "dan" }
+        const port = { getConversation: async () => ({ messages, events: [] }) } as unknown as IDmPort
+        const deps = { e2ee: phone.e2ee, cache }
+
+        const unread = await loadConversationUseCase(session, conversationId, me, { ...deps, port, refreshList: () => undefined })
+        expect(timeline.messages.map((m) => m.content)).toEqual(["tēnā koe"])
+
+        const envelope = encodeArchiveEnvelope(archivedText({ address: me.address, displayName: "Dan" }, t1, { text: "kia ora" }, undefined))
+        const sealed = await new FastSealer().encrypt(account.hak, new TextEncoder().encode(envelope), archiveEntryAad(conversationId, m1))
+        history.archive.set(m1, { id: m1, conversation_id: conversationId, ...sealed, created_at: "2026-12-23T14:33:56.000Z" })
+        await fillFromArchiveUseCase(session, conversationId, me.address, unread, deps)
+
+        expect(timeline.messages.map((m) => [m.id, m.content, m.undecrypted ?? false])).toEqual([
+            [m1, "kia ora", false],
+            [m2, "tēnā koe", false],
+        ])
     })
 })
