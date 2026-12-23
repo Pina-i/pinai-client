@@ -367,7 +367,15 @@ sets that version and makes the tags, from commit messages written as
 [Conventional Commits](https://www.conventionalcommits.org). On every push to
 `main` it opens or refreshes a release PR, which sets the next version and adds
 its section to `CHANGELOG.md`. Merging that PR tags `vX.Y.Z` with a draft
-release, which `ci.yml` publishes once the image and the installers exist.
+release, which `ci.yml` publishes once the image and the Windows and Linux
+installers exist.
+
+GitHub often has no Mac runner free, and gives the Mac's job up after 15 minutes.
+A release doesn't wait longer than that: it goes out without the Mac's installers
+(the landing's Mac download is then missing), `.github/workflows/mac-runner.yml`
+asks for a runner again every 25 minutes or so, for about five hours, and the
+installers are added to the release once built. The web's release PR asks again the
+same way. A Mac build that ran and failed isn't run again.
 
 - **The version.** In 0.x, a breaking change (`feat!:`, a `BREAKING CHANGE:`
   footer) opens a new minor, anything else a patch. `deploy/compose.yaml` follows
